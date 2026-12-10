@@ -6,6 +6,8 @@ import { PX, ramp, hex, h2, fbm, texOf, billboard, glow, radialTex, bayer } from
 import { mat, mesh, box } from './kit.js';
 import { stars, particles, beamCard } from './fx.js';
 import { makeCastaway } from './castaway.js';
+import SHIP_B64 from './ship_data.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -29,35 +31,34 @@ export function createIntro(ctx) {
   const shots = {};   // id → { group, update(u,t), cam(u) }
 
   // ───────── 씬 구성 (첫 탭 때 한 번) ─────────
-  function build() {
+  async function build() {
     sc = new THREE.Scene(); sc.background = new THREE.Color('#05040c');
     comp = new EffectComposer(renderer); comp.addPass(new RenderPass(sc, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .75, .65, .78); comp.addPass(bloom); comp.addPass(new OutputPass());
     I.resize(innerWidth, innerHeight, renderer.getPixelRatio());
     const sk = stars(900, 5, { px: 1.6 }); sc.add(sk); I.stars = sk;
 
-    // ── 여명호: 일곱 조각의 거대한 배 ──
+    // ── 여명호: Sculta로 모델링한 일곱 조각 (ship_data.js). 창문 무늬만 게임 쪽에서 입힌다 ──
     const hullP = new PX(64, 64), HR = ramp(['#12142a', '#222844', '#363e66', '#505a88', '#7e88b4'], .3), hullEm = new PX(64, 64);
     hullP.fill((x, y) => { const k = fbm(x * .4, y * .4, 3, 3), seam = x === 0 || y === 0 || y === 32 ? .1 : x === 1 || y === 1 ? .8 : k * .6 + .2; return HR(seam, x, y); });
     for (let row = 0; row < 4; row++) for (let c = 0; c < 8; c++) { const x = c * 8 + 2, y = row * 16 + 6, k = h2(c, row, 5); if (k < .12) { hullP.rect(x, y, 4, 3, hex('#0c0e1c')); continue; } const col = k > .85 ? '#fff0c0' : k > .5 ? '#ffc76a' : '#e0933e'; hullP.rect(x, y, 4, 3, hex(col)); hullEm.rect(x, y, 4, 3, hex(col)); }
     const hullM = mat(hullP.done(), { rough: .85, em: hullEm.done(), emCol: '#ffffff', emI: .85 }); hullM.userData.tile = 16;
-    const plainM = mat((() => { const p = new PX(32, 32); p.fill((x, y) => HR(.25 + fbm(x * .3, y * .3, 9, 2) * .35, x, y)); return p.done(); })(), { rough: .9 }); plainM.userData.tile = 12;
-    const engM = new THREE.MeshBasicMaterial({ color: '#8ad8ff' }), redM = new THREE.MeshBasicMaterial({ color: '#ff4a3a' }), domeM = new THREE.MeshBasicMaterial({ color: '#7affc0' });
-    const ship = new THREE.Group(), mods = [], LEN = [90, 110, 100, 120, 100, 110, 90]; let xx = -360;
-    LEN.forEach((L, i) => {
-      const m = new THREE.Group(); m.position.x = xx + L / 2; xx += L;
-      const body = box(L - 1, 64, 70, hullM); body.position.y = -32; m.add(body);
-      for (let k = 0; k < 3; k++) { const t = box(5 + k * 2, 18 + h2(i, k, 2) * 22, 5 + k * 2, plainM); t.position.set(-L / 2 + 14 + k * (L / 3.2), 32, -14 + k * 14); m.add(t); const lt = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), redM); lt.position.set(t.position.x, 32 + 20 + h2(i, k, 2) * 22, t.position.z); lt.userData.blink = i + k; m.add(lt); }
-      const ant = box(.8, 30 + i * 4, .8, plainM); ant.position.set(L / 4, 32, 20); m.add(ant);
-      const fin = box(L * .6, 4, 22, plainM); fin.position.set(0, 32, 40); m.add(fin); const fin2 = fin.clone(); fin2.position.z = -40; m.add(fin2);
-      if (i === 3) { const dome = new THREE.Mesh(new THREE.SphereGeometry(24, 12, 8, 0, 6.3, 0, 1.6), domeM); dome.position.set(0, 32, 0); m.add(dome); const dg = glow('#7affc0', 90, .8); dg.position.set(0, 46, 0); m.add(dg); }
-      if (i === 6) { for (const [yy, zz] of [[-12, -18], [-12, 18], [-44, -18], [-44, 18]]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(9, 12, 14, 8), engM); e.rotation.z = Math.PI / 2; e.position.set(L / 2 + 5, yy, zz); m.add(e); const g2 = glow('#8ad8ff', 54, 1.1); g2.position.set(L / 2 + 12, yy, zz); m.add(g2); } }
-      if (i === 0) { const nose = new THREE.Mesh(new THREE.ConeGeometry(36, 60, 4), hullM); nose.geometry = nose.geometry.toNonIndexed(); nose.rotation.z = Math.PI / 2; nose.rotation.x = Math.PI / 4; nose.position.set(-L / 2 - 28, -32, 0); m.add(nose); }
-      ship.add(m); mods.push(m);
-    });
-    // 선체의 큰 글씨 '여명'
+    const bin = atob(SHIP_B64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    const gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf.buffer, '', res, rej));
+    const ship = new THREE.Group(), mods = [], CX = [-315, -218, -120, 0, 118, 218, 310], HULLK = new Set(['hull', 'base', 'body', 'core']);
+    CX.forEach(cx => { const g = new THREE.Group(); g.position.x = cx; ship.add(g); mods.push(g); });
+    const parts = []; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(o => { if (o.isMesh) parts.push(o); });
+    for (const o of parts) {
+      const m = /^m(\d)_(\w+)/.exec(o.name || (o.parent && o.parent.name) || ''); if (!m) continue; const i = +m[1] - 1, kind = m[2];
+      let geo = o.geometry.clone().applyMatrix4(o.matrixWorld); geo.translate(-CX[i], 0, 0);
+      let me;
+      if (HULLK.has(kind)) { me = mesh(geo, hullM, { cast: false, recv: false }); }
+      else { const mm = o.material.clone(); mm.flatShading = true; mm.needsUpdate = true; me = new THREE.Mesh(geo.toNonIndexed(), mm); me.geometry.computeVertexNormals(); }
+      mods[i].add(me);
+    }
+    // 선체의 큰 글씨 '여명' (도시 구획 앞면)
     { const c = document.createElement('canvas'); c.width = 64; c.height = 32; const g = c.getContext('2d'); g.font = '26px "Do Hyeon", sans-serif'; g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText('여명', 32, 17);
       const d = g.getImageData(0, 0, 64, 32); for (let i = 0; i < d.data.length; i += 4) { const a = d.data[i + 3] > 120; d.data[i] = 208; d.data[i + 1] = 214; d.data[i + 2] = 236; d.data[i + 3] = a && h2(i, 3) > .08 ? 255 : 0; } g.putImageData(d, 0, 0);
-      const pl = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.MeshStandardMaterial({ map: texOf(c), alphaTest: .5, roughness: .9 })); pl.position.set(-150 - 360 + 360, -22, 35.3); mods[1].add(pl); pl.position.set(-20, -26, 35.4); }
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.MeshStandardMaterial({ map: texOf(c), alphaTest: .5, roughness: .9 })); pl.position.set(0, 2, 35.4); mods[2].add(pl); }
     I.ship = ship; I.mods = mods; sc.add(ship);
     const lightRig = (g, k = 1) => { const d = new THREE.DirectionalLight('#c8d4ff', .85 * k); d.position.set(-300, 400, 500); g.add(d, new THREE.HemisphereLight('#3a4a88', '#0a0a18', .3 * k)); };
     const spaceG = new THREE.Group(); sc.add(spaceG); lightRig(spaceG); spaceG.add(ship);
@@ -76,8 +77,8 @@ export function createIntro(ctx) {
     const shuttle = (() => { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 3), new THREE.MeshStandardMaterial({ color: '#8890b8', roughness: .7 })); g.add(b); const l1 = new THREE.Mesh(new THREE.BoxGeometry(.6, .6, .6), new THREE.MeshBasicMaterial({ color: '#ff5040' })); l1.position.set(-2.4, 1.3, 0); g.add(l1); const gl = glow('#9ad8ff', 6, 1); gl.position.set(3.4, 0, 0); g.add(gl); const pl = new THREE.PointLight('#cfe4ff', 80, 40, 1.6); pl.position.set(0, -2, 3); g.add(pl); return g; })();
     spaceG.add(shuttle);
     shots.hull = { group: spaceG, show: () => { spaceG.add(ship); ship.visible = true; ship.position.set(0, 0, 0); ship.scale.setScalar(1); ship.rotation.set(0, 0, 0); shuttle.visible = true; },
-      update(u) { shuttle.position.set(-250 + 22 * 4.5 - u * 40 + 260, -14, 70); },
-      cam(u) { const x = -260 + u * 22, tilt = ss(seg(u, 6.3, 9.8)); camera.position.set(x, lerp(-4, 4, tilt), 120); camera.lookAt(x + 30, lerp(-4, 62, tilt), lerp(30, -30, tilt)); } };
+      update(u) { shuttle.position.set(-300 + 36 * u + 150 - u * 70, -14, 70); },
+      cam(u) { const x = -300 + u * 36, tilt = ss(seg(u, 6.3, 9.8)); camera.position.set(x, lerp(-4, 4, tilt), 120); camera.lookAt(x + 30, lerp(-4, 62, tilt), lerp(30, -30, tilt)); } };
     // 4. 외부: 자기장
     const rings = particles(700, (i, t, o) => { const j = i % 7, k = (i / 7 | 0) % 100, ph = ((t * .22 + j / 7) % 1); const x = 420 - ph * 560 + 0, r = 150 + (1 - ph) * 130 + j * 3, a = k / 100 * 6.283 + j * .7 + t * .3; o.x = x; o.y = Math.sin(a) * r * .8; o.z = Math.cos(a) * r; o.a = Math.sin(ph * 3.14) * (.5 + .5 * Math.sin(a * 5 + t * 2)) * .9; o.s = 2.2; o.r = .55 + .2 * j / 7; o.g = .25; o.b = 1; }, { scale: 1.4 });
     const fieldPlanet = bluePlanet(34); fieldPlanet.position.set(1100, 90, -700);
@@ -257,9 +258,9 @@ export function createIntro(ctx) {
   function shotAt(t) { return t < T.hull ? 'stars' : t < T.win ? 'hull' : t < T.con ? 'win' : t < T.field ? 'con' : t < T.cor ? 'field' : t < T.eng ? 'cor' : t < T.pull ? 'eng' : t < T.log ? 'pull' : t < T.entry ? 'log' : t < T.splash ? 'entry' : t < T.dawn ? 'splash' : 'dawn'; }
   const E = { stars: [0, 6], hull: [6, 16], win: [16, 24], con: [24, 28], field: [28, 32], cor: [32, 36], eng: [36, 40], pull: [40, 46], log: [46, 50.4], entry: [50.4, 60], splash: [60, 68], dawn: [68, 83] };
 
-  I.start = function () {
-    if (I.active) return;
-    if (!built) build(); if (!seaFx) buildSea();
+  I.start = async function () {
+    if (I.active || I.starting) return; I.starting = true;
+    if (!built) await build(); if (!seaFx) buildSea(); I.starting = false;
     makeAudio(); I.active = true; ended = false; fallbackT = 0; cur = null; document.body.classList.add('intro'); $('intro').classList.add('on');
     if (getMuted() && master) master.gain.value = 0;
   };
