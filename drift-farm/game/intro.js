@@ -38,29 +38,31 @@ export function createIntro(ctx) {
     const sk = stars(900, 5, { px: 1.6 }); sc.add(sk); I.stars = sk;
 
     // ── 여명호: Sculta로 모델링한 일곱 조각 (ship_data.js). 창문 무늬만 게임 쪽에서 입힌다 ──
-    const hullP = new PX(64, 64), HR = ramp(['#12142a', '#222844', '#363e66', '#505a88', '#7e88b4'], .3), hullEm = new PX(64, 64);
-    hullP.fill((x, y) => { const k = fbm(x * .4, y * .4, 3, 3), seam = x === 0 || y === 0 || y === 32 ? .1 : x === 1 || y === 1 ? .8 : k * .6 + .2; return HR(seam, x, y); });
-    for (let row = 0; row < 4; row++) for (let c = 0; c < 8; c++) { const x = c * 8 + 2, y = row * 16 + 6, k = h2(c, row, 5); if (k < .12) { hullP.rect(x, y, 4, 3, hex('#0c0e1c')); continue; } const col = k > .85 ? '#fff0c0' : k > .5 ? '#ffc76a' : '#e0933e'; hullP.rect(x, y, 4, 3, hex(col)); hullEm.rect(x, y, 4, 3, hex(col)); }
-    const hullM = mat(hullP.done(), { rough: .85, em: hullEm.done(), emCol: '#ffffff', emI: .85 }); hullM.userData.tile = 16;
+    // 패널 질감(중성 회색, 이음선·디더) — 모델 색을 곱해 쓴다. 거주 고리에만 작은 창 불빛.
+    const panel = (win) => { const p = new PX(48, 48), em = new PX(48, 48), PR = ramp(['#6a6e7c', '#8a8e9c', '#a8acb8', '#c4c8d2', '#dfe2ea'], .3);
+      p.fill((x, y) => { const cell = (Math.floor(x / 12) * 7 + Math.floor(y / 12) * 13) % 5; let v = .45 + cell * .06 + (fbm(x * .3, y * .3, 4, 2) - .5) * .25; if (x % 12 === 0 || y % 12 === 0) v = .12; else if (x % 12 === 1 || y % 12 === 1) v += .18; return PR(v, x, y); });
+      for (let k = 0; k < 10; k++) { const x = h2(k, 1, 9) * 44 | 0, y = h2(k, 2, 9) * 44 | 0; p.rect(x + 2, y + 2, 3, 2, hex('#3a3e4c')); }
+      if (win) for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { const k = h2(c, r, 11); if (k < .45) continue; const x = c * 8 + 3, y = r * 12 + 5, col = k > .85 ? '#fff0c0' : '#ffbe60'; p.rect(x, y, 2, 2, hex(col)); em.rect(x, y, 2, 2, hex(col)); }
+      return win ? mat(p.done(), { rough: .7, em: em.done(), emCol: '#ffffff', emI: 1.2 }) : mat(p.done(), { rough: .7 }); };
+    const PM = { hull: panel(false), hab: panel(true) }; PM.hull.userData.tile = 14; PM.hab.userData.tile = 9;
     const bin = atob(SHIP_B64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
     const gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf.buffer, '', res, rej));
-    const ship = new THREE.Group(), mods = [], CX = [-315, -218, -120, 0, 118, 218, 310], HULLK = new Set(['hull', 'base', 'body', 'core']);
-    CX.forEach(cx => { const g = new THREE.Group(); g.position.x = cx; ship.add(g); mods.push(g); });
+    const ship = new THREE.Group(), mods = [], items = [[], [], [], [], [], [], []];
     const parts = []; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(o => { if (o.isMesh) parts.push(o); });
-    for (const o of parts) {
-      const m = /^m(\d)_(\w+)/.exec(o.name || (o.parent && o.parent.name) || ''); if (!m) continue; const i = +m[1] - 1, kind = m[2];
-      let geo = o.geometry.clone().applyMatrix4(o.matrixWorld); geo.translate(-CX[i], 0, 0);
-      let me;
-      if (HULLK.has(kind)) { me = mesh(geo, hullM, { cast: false, recv: false }); }
-      else { const mm = o.material.clone(); mm.flatShading = true; mm.needsUpdate = true; me = new THREE.Mesh(geo.toNonIndexed(), mm); me.geometry.computeVertexNormals(); }
-      mods[i].add(me);
-    }
-    // 선체의 큰 글씨 '여명' (도시 구획 앞면)
-    { const c = document.createElement('canvas'); c.width = 64; c.height = 32; const g = c.getContext('2d'); g.font = '26px "Do Hyeon", sans-serif'; g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText('여명', 32, 17);
-      const d = g.getImageData(0, 0, 64, 32); for (let i = 0; i < d.data.length; i += 4) { const a = d.data[i + 3] > 120; d.data[i] = 208; d.data[i + 1] = 214; d.data[i + 2] = 236; d.data[i + 3] = a && h2(i, 3) > .08 ? 255 : 0; } g.putImageData(d, 0, 0);
-      const pl = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.MeshStandardMaterial({ map: texOf(c), alphaTest: .5, roughness: .9 })); pl.position.set(0, 2, 35.4); mods[2].add(pl); }
+    for (const o of parts) { const nm = o.name || (o.parent && o.parent.name) || '', m = /^m(\d)/.exec(nm); if (!m) continue; const kind = nm.split('_').pop(); items[+m[1] - 1].push([o, kind]); }
+    const tmp = new THREE.Box3();
+    items.forEach((list, i) => {
+      const g = new THREE.Group(); tmp.makeEmpty(); for (const [o] of list) tmp.expandByObject(o); const cx = (tmp.min.x + tmp.max.x) / 2; g.position.x = cx; ship.add(g); mods.push(g);
+      for (const [o, kind] of list) {
+        const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); let me;
+        if (kind === 'hull' || kind === 'dark' || kind === 'hab') { const mm = PM[kind === 'hab' ? 'hab' : 'hull'].clone(); mm.color.copy(o.material.color); if (kind === 'dark') mm.color.multiplyScalar(.75); me = mesh(geo, mm, { cast: false, recv: false }); }
+        else if (kind === 'glow') me = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#8ae8ff' }));
+        else { const mm = o.material.clone(); mm.flatShading = true; mm.needsUpdate = true; me = new THREE.Mesh(geo.index ? geo.toNonIndexed() : geo, mm); me.geometry.computeVertexNormals(); }
+        me.geometry.translate(-cx, 0, 0); g.add(me);
+      }
+    });
     I.ship = ship; I.mods = mods; sc.add(ship);
-    const lightRig = (g, k = 1) => { const d = new THREE.DirectionalLight('#c8d4ff', .85 * k); d.position.set(-300, 400, 500); g.add(d, new THREE.HemisphereLight('#3a4a88', '#0a0a18', .3 * k)); };
+    const lightRig = (g, k = 1) => { const d = new THREE.DirectionalLight('#fff2e0', 1.7 * k); d.position.set(-500, 260, 420); const d2 = new THREE.DirectionalLight('#6a7ad8', .45 * k); d2.position.set(400, -120, -300); g.add(d, d2, new THREE.HemisphereLight('#3a4a88', '#0a0a18', .22 * k)); };
     const spaceG = new THREE.Group(); sc.add(spaceG); lightRig(spaceG); spaceG.add(ship);
 
     // ── 행성들 ──
@@ -77,8 +79,8 @@ export function createIntro(ctx) {
     const shuttle = (() => { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 3), new THREE.MeshStandardMaterial({ color: '#8890b8', roughness: .7 })); g.add(b); const l1 = new THREE.Mesh(new THREE.BoxGeometry(.6, .6, .6), new THREE.MeshBasicMaterial({ color: '#ff5040' })); l1.position.set(-2.4, 1.3, 0); g.add(l1); const gl = glow('#9ad8ff', 6, 1); gl.position.set(3.4, 0, 0); g.add(gl); const pl = new THREE.PointLight('#cfe4ff', 80, 40, 1.6); pl.position.set(0, -2, 3); g.add(pl); return g; })();
     spaceG.add(shuttle);
     shots.hull = { group: spaceG, show: () => { spaceG.add(ship); ship.visible = true; ship.position.set(0, 0, 0); ship.scale.setScalar(1); ship.rotation.set(0, 0, 0); shuttle.visible = true; },
-      update(u) { shuttle.position.set(-300 + 36 * u + 150 - u * 70, -14, 70); },
-      cam(u) { const x = -300 + u * 36, tilt = ss(seg(u, 6.3, 9.8)); camera.position.set(x, lerp(-4, 4, tilt), 120); camera.lookAt(x + 30, lerp(-4, 62, tilt), lerp(30, -30, tilt)); } };
+      update(u) { shuttle.position.set(-440 + 40 * u + 170 - u * 75, 18, 120); },
+      cam(u) { const x = -440 + u * 40, k = ss(seg(u, 6, 10)); camera.position.set(x, lerp(26, 90, k), lerp(210, 260, k)); camera.lookAt(x + lerp(70, 160, k), lerp(0, -10, k), 0); } };
     // 4. 외부: 자기장
     const rings = particles(700, (i, t, o) => { const j = i % 7, k = (i / 7 | 0) % 100, ph = ((t * .22 + j / 7) % 1); const x = 420 - ph * 560 + 0, r = 150 + (1 - ph) * 130 + j * 3, a = k / 100 * 6.283 + j * .7 + t * .3; o.x = x; o.y = Math.sin(a) * r * .8; o.z = Math.cos(a) * r; o.a = Math.sin(ph * 3.14) * (.5 + .5 * Math.sin(a * 5 + t * 2)) * .9; o.s = 2.2; o.r = .55 + .2 * j / 7; o.g = .25; o.b = 1; }, { scale: 1.4 });
     const fieldPlanet = bluePlanet(34); fieldPlanet.position.set(1100, 90, -700);
@@ -121,20 +123,12 @@ export function createIntro(ctx) {
     { const fm = new THREE.MeshStandardMaterial({ color: '#5a6490', roughness: .6 }); for (const [w, h, d, x, y] of [[5.2, .16, .3, 0, 1.45], [5.2, .16, .3, 0, 3.55], [.16, 2.3, .3, -2.5, 2.5], [.16, 2.3, .3, 2.5, 2.5], [.12, 2.2, .2, 0, 2.5]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), fm); b.position.set(x, y, -3.85); winG.add(b); } }
     const winPlanet = bluePlanet(9); winPlanet.position.set(4.2, 3.2, -70); winG.add(winPlanet);
     const planetKey = new THREE.DirectionalLight('#fff0e0', 2.2); planetKey.position.set(-60, 40, 20); winG.add(planetKey);
-    const fogC = document.createElement('canvas'); fogC.width = 200; fogC.height = 90; const fg = fogC.getContext('2d'), fogT = texOf(fogC); const fogM = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 2.25), new THREE.MeshBasicMaterial({ map: fogT, transparent: true, depthWrite: false })); fogM.position.set(0, 2.5, -3.82); winG.add(fogM);
-    const fogBase = document.createElement('canvas'); fogBase.width = 200; fogBase.height = 90; { const g = fogBase.getContext('2d'); for (let y = 0; y < 90; y += 2) for (let x = 0; x < 200; x += 2) { const d = lerp(.10, .55, y / 90) + (bayer(x >> 1, y >> 1) - .5) * .12, lv = Math.max(0, Math.min(4, Math.round(d * 6))); if (lv) { g.fillStyle = `rgba(184,204,238,${lv * .085})`; g.fillRect(x, y, 2, 2); } } }
     const hw = makeCastaway(); hw.root.position.set(-1.2, 0, -2.6); winG.add(hw.root);
     const tag = new THREE.Mesh(new THREE.PlaneGeometry(.075, .1), new THREE.MeshBasicMaterial({ color: '#ffd25a' })); tag.position.set(-1.12, .98, -2.54); winG.add(tag); const tg = glow('#ffd25a', .5, .9); tg.position.set(-1.12, .98, -2.5); winG.add(tg);
     const fillW = new THREE.PointLight('#9ab4ff', 6, 8, 1.8); fillW.position.set(-1.2, 1.7, -.4); winG.add(fillW);
-    const textC = document.createElement('canvas'); textC.width = 200; textC.height = 90; { const g = textC.getContext('2d'); g.font = '30px "Do Hyeon", sans-serif'; g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText('후프', 58, 56); }
     shots.win = { group: winG,
       update(u, t) {
-        const wp = seg(u, 1.6, 4.4), wipe = seg(u, 5.4, 6.6);
-        fg.clearRect(0, 0, 200, 90); fg.globalAlpha = 1; fg.drawImage(fogBase, 0, 0);
-        fg.globalCompositeOperation = 'destination-out'; fg.save(); fg.beginPath(); fg.rect(0, 0, 200 * 0 + 58 + wp * 90, 90); fg.clip(); fg.drawImage(textC, 0, 0); fg.restore();
-        if (u > 5.4) { const edge = lerp(150, 50, wipe); for (let y = 36; y < 76; y++) for (let x = edge | 0; x < 150; x++) if (x >= edge + (x * 7 + y * 13) % 8) fg.clearRect(x, y, 1, 1); }
-        fg.globalCompositeOperation = 'source-over'; fogT.needsUpdate = true; fogM.material.opacity = 1 - seg(u, 6.9, 8);
-        const pose = u < 1.5 ? 'idle0' : u < 4.4 ? ((u * 6 | 0) % 2 ? 'throw' : 'follow') : u < 5.3 ? 'idle0' : u < 6.7 ? 'follow' : (u * .6 | 0) % 2 || u % 3 < .12 ? 'blink' : 'idle0';
+        const pose = u > 3.2 && u < 6.2 ? 'follow' : (u % 2.6 < .12 ? 'blink' : (u * .8 | 0) % 2 ? 'idle1' : 'idle0');
         hw.frame(pose); faceCam(hw); winPlanet.rotation.y = u * .02; },
       cam(u) { camera.position.set(5000 + .3 - u * .015, 1.6, 2.5 - u * .05); camera.lookAt(5000 - .1, 1.8, -3); } };
     // 5. 계기판
@@ -231,7 +225,6 @@ export function createIntro(ctx) {
     // 폴리
     for (let i = 0; i < 14; i++) osc(.6 + h2(i, 1, 9) * 4.8, 2400 + h2(i, 2, 9) * 1600, .12, 'sine', .015);
     nz(7.6, 1.4, 600, 2000, .06, { a: .6 });
-    [1.7, 2.1, 2.5, 2.9, 3.3, 3.7, 4.1, 4.4].forEach(x => nz(16 + x, .07, 2500, 4200, .06, { q: 4 })); nz(21.4, 1.2, 600, 1800, .12, { a: .5 });
     [[24, 900], [25.3, 1100], [26.6, 1400]].forEach(([t, f]) => osc(t, f, .07, 'square', .07)); osc(26.9, 440, .5, 'square', .08, { f2: 480, lp: 2000 });
     [33, 33.7, 34.5, 35.2].forEach(t => { nz(t, .45, 300, 700, .12, { q: 3 }); osc(t, 520, .35, 'square', .035, { lp: 1800 }); });
     for (let i = 0; i < 14; i++) nz(32 + i * .28, .05, 1800, 1800, .09);
