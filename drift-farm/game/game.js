@@ -271,11 +271,18 @@ let ctrl = 'raft';
 const F = { x: 0, z: 0, y: 0, vx: 0, vz: 0, flip: 1, walk: 0 };
 // —— Swipe on the open sea to turn the view around the raft (with a little glide after release) ——
 const YAW = { a: 0, v: 0, id: null, lx: 0, lt: 0 };
-cv.addEventListener('pointerdown', e => { if (YAW.id !== null) return; YAW.id = e.pointerId; cv.setPointerCapture(e.pointerId); YAW.lx = YAW.sx = e.clientX; YAW.sy = e.clientY; YAW.lt = YAW.st = performance.now(); YAW.v = 0; YAW.moved = 0; });
-cv.addEventListener('pointermove', e => { if (e.pointerId !== YAW.id) return; const now = performance.now(), dx = e.clientX - YAW.lx, k = 4.2 / innerWidth;
+// 시점: 1인칭 전환, 확대·축소(두 손가락 / 마우스 휠 / +- 키), 1인칭에선 위아래로도 둘러봄
+const VIEW = { fp: false, zoom: 1, pitch: 0, z0: 1, d0: 0 }, PTR = new Map();
+const pinchD = () => { const [p, q] = [...PTR.values()]; return Math.hypot(p.x - q.x, p.y - q.y) || 1; };
+const setZoom = z => { VIEW.zoom = Math.max(VIEW.fp ? .6 : .45, Math.min(VIEW.fp ? 2.6 : 2.4, z)); };
+function setFP(on) { VIEW.fp = on; VIEW.pitch = 0; setZoom(1); $('view').textContent = on ? '3인칭' : '1인칭'; if (on) toast('화면을 밀어 둘러보기 · 두 손가락으로 확대'); }
+cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(VIEW.zoom * Math.exp(e.deltaY * (VIEW.fp ? -.0012 : .0012))); }, { passive: false });
+cv.addEventListener('pointerdown', e => { PTR.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (PTR.size === 2) { VIEW.d0 = pinchD(); VIEW.z0 = VIEW.zoom; YAW.moved = 99; YAW.v = 0; return; } if (YAW.id !== null) return; YAW.id = e.pointerId; cv.setPointerCapture(e.pointerId); YAW.lx = YAW.sx = e.clientX; YAW.ly = YAW.sy = e.clientY; YAW.lt = YAW.st = performance.now(); YAW.v = 0; YAW.moved = 0; });
+cv.addEventListener('pointermove', e => { if (PTR.has(e.pointerId)) PTR.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (PTR.size >= 2) { const r = VIEW.d0 / pinchD(); setZoom(VIEW.fp ? VIEW.z0 / r : VIEW.z0 * r); return; }
+  if (e.pointerId !== YAW.id) return; const now = performance.now(), dx = e.clientX - YAW.lx, dy = e.clientY - (YAW.ly ?? e.clientY), k = 4.2 / innerWidth;
   YAW.moved = Math.max(YAW.moved, Math.hypot(e.clientX - YAW.sx, e.clientY - YAW.sy)); if (YAW.moved < 10) { YAW.lx = e.clientX; YAW.lt = now; return; }
-  YAW.a -= dx * k; YAW.v = -dx * k / Math.max(.008, (now - YAW.lt) / 1000); YAW.lx = e.clientX; YAW.lt = now; });
-const yawEnd = e => { if (e.pointerId !== YAW.id) return; YAW.id = null; if (performance.now() - YAW.lt > 80) YAW.v = 0;
+  const kk = VIEW.fp ? k / VIEW.zoom * .8 : k; YAW.a -= dx * kk; YAW.v = -dx * kk / Math.max(.008, (now - YAW.lt) / 1000); if (VIEW.fp) VIEW.pitch = Math.max(-1.2, Math.min(1.2, VIEW.pitch - dy * kk * .8)); YAW.lx = e.clientX; YAW.ly = e.clientY; YAW.lt = now; });
+const yawEnd = e => { PTR.delete(e.pointerId); if (e.pointerId !== YAW.id) return; YAW.id = null; if (performance.now() - YAW.lt > 80) YAW.v = 0;
   if (e.type === 'pointerup' && YAW.moved < 10 && performance.now() - YAW.st < 450) tapAt(e.clientX, e.clientY); };   // a tap (not a swipe) throws the net there
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), seaPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3();
 function tapAt(px, py) {
@@ -286,7 +293,7 @@ function tapAt(px, py) {
 }
 cv.addEventListener('pointerup', yawEnd); cv.addEventListener('pointercancel', yawEnd);
 const keys = new Set();
-addEventListener('keydown', e => { keys.add(e.key.toLowerCase()); if (e.key === ' ' && ACT && ACT.run) ACT.run(); if (e.key.toLowerCase() === 'f' && !e.repeat && started) setWalk(ctrl === 'raft'); if (e.key.toLowerCase() === 'e' && !e.repeat) toggleSail(); });
+addEventListener('keydown', e => { keys.add(e.key.toLowerCase()); if (e.key === ' ' && ACT && ACT.run) ACT.run(); if (e.key.toLowerCase() === 'f' && !e.repeat && started) setWalk(ctrl === 'raft'); if (e.key.toLowerCase() === 'e' && !e.repeat) toggleSail(); if (e.key.toLowerCase() === 'v' && !e.repeat) setFP(!VIEW.fp); if (e.key === '=' || e.key === '+') setZoom(VIEW.zoom * (VIEW.fp ? 1.15 : .87)); if (e.key === '-') setZoom(VIEW.zoom * (VIEW.fp ? .87 : 1.15)); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 const joy = $('joy'), knob = $('knob'); let jid = null, jc = { x: 0, y: 0 };
 joy.addEventListener('pointerdown', e => { jid = e.pointerId; joy.setPointerCapture(jid); const r = joy.getBoundingClientRect(); jc = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; jmove(e); });
@@ -335,6 +342,7 @@ const sfx = {
   ding() { if (!AC || muted) return; const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = 1320; g.gain.setValueAtTime(.12, AC.currentTime); g.gain.exponentialRampToValueAtTime(.001, AC.currentTime + .5); o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + .5); },
 };
 let muted = false, started = false;
+$('view').addEventListener('click', () => setFP(!VIEW.fp));
 $('mute').addEventListener('click', () => { muted = !muted; $('mute').textContent = muted ? '소리 끔' : '소리 켬'; if (seaGain) seaGain.gain.value = muted ? 0 : .25; });
 $('qual').addEventListener('click', () => { HQ = !HQ; $('qual').textContent = HQ ? '고화질' : '가볍게'; key.castShadow = HQ; try { localStorage.setItem('drift-q', HQ ? 'high' : 'low'); } catch (e) {} resize(); });
 $('qual').textContent = HQ ? '고화질' : '가볍게'; key.castShadow = HQ;
@@ -504,7 +512,7 @@ function frame(now) {
   const fxT = onFoot ? F.x : S.x + S.vx * lead, fzT = onFoot ? F.z : S.z + S.vz * lead;
   CT.x += (fxT - CT.x) * Math.min(1, dt * 3); CT.z += (fzT - CT.z) * Math.min(1, dt * 3); CT.y = (CT.y ?? 0) + ((onFoot ? Math.max(0, F.y) : 0) - (CT.y ?? 0)) * Math.min(1, dt * 3);
   const m = mode * mode * (3 - 2 * mode);
-  { if (SV && SV.top) YAW.a += dt * .22; SVZ += ((SV && SV.top ? 1.55 : 1) - SVZ) * Math.min(1, dt * 1.5); const zk = (onFoot ? .82 : 1) * SVZ, off = _v.set(2.4 * (1 - m) * zk, (6.2 + m * 13) * zk, (14.5 - m * 4.5) * zk).applyAxisAngle(THREE.Object3D.DEFAULT_UP, YAW.a);
+  { if (SV && SV.top) YAW.a += dt * .22; SVZ += ((SV && SV.top ? 1.55 : 1) - SVZ) * Math.min(1, dt * 1.5); const zk = (onFoot ? .82 : 1) * SVZ * (VIEW.fp ? 1 : VIEW.zoom), off = _v.set(2.4 * (1 - m) * zk, (6.2 + m * 13) * zk, (14.5 - m * 4.5) * zk).applyAxisAngle(THREE.Object3D.DEFAULT_UP, YAW.a);
     camera.position.set(CT.x + off.x, off.y + CT.y, CT.z + off.z);
     const look = _v.set(.5 * (1 - m), 1.8 * (1 - m), -3 + m * 1.8).applyAxisAngle(THREE.Object3D.DEFAULT_UP, YAW.a);
     camera.lookAt(CT.x + look.x, look.y + CT.y, CT.z + look.z);
@@ -519,6 +527,10 @@ function frame(now) {
     for (let i = 0; i < P.count; i++) { const x = sailBase[i * 3], y = sailBase[i * 3 + 1], u = x / .95, v = -y / 2.2;
       P.setZ(i, (1 - u * u) * (.15 + .4 * fillK) * Math.sin(Math.PI * Math.min(1, v + .1)) + Math.sin(t * 9 + x * 3 + y * 2) * .03 * (1 - fillK * .6)); }
     P.needsUpdate = true; sailGeo.computeVertexNormals(); }
+  if (VIEW.fp && !(SV && SV.ph !== 'up')) { const hp = hero.root.position, ey = hp.y + 1.42, cp = Math.cos(VIEW.pitch);
+    camera.position.set(hp.x, ey, hp.z); camera.lookAt(hp.x - Math.sin(YAW.a) * cp, ey + Math.sin(VIEW.pitch), hp.z - Math.cos(YAW.a) * cp);
+    const fv = Math.max(22, Math.min(95, 70 / VIEW.zoom)); if (Math.abs(camera.fov - fv) > .05) { camera.fov = fv; camera.updateProjectionMatrix(); } }
+  hero.mesh.visible = !VIEW.fp;
   SK.mesh.position.copy(camera.position);
   key.position.set(CT.x - 25, 30, CT.z - 30); key.target.position.set(CT.x, 0, CT.z);
   { const fx2 = Math.sin(YAW.a), fz2 = Math.cos(YAW.a); front.position.set(CT.x + fx2 * 30 + fz2 * 12, 18, CT.z + fz2 * 30 - fx2 * 12); front.target.position.set(CT.x, 0, CT.z); }
