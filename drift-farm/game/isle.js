@@ -76,11 +76,11 @@ function mats() {
   trunkP.fill((x, y) => TR(y % 4 === 0 ? .15 : .55 + (x === 2 ? .25 : 0) + (h2(x, y, 5) - .5) * .2, x, y));
   const barkP = new PX(16, 16), BK = ramp(['#1c140e', '#2e2016', '#42301e', '#56402a'], .3);
   barkP.fill((x, y) => BK(.5 + (x % 4 === 0 ? -.3 : 0) + (h2(x, y >> 2, 6) - .5) * .3, x, y));
-  const frondP = new PX(40, 10), FR = ramp(['#0e2a18', '#16422a', '#22603a', '#3a8048', '#5aa050'], .25);
+  const frondP = new PX(40, 10), FR = ramp(['#1a3e2a', '#24583a', '#32784a', '#4c9a54', '#76ba62'], .25);
   frondP.fill((x, y) => { const c = 4.5, w = 4.6 * Math.pow(Math.sin(Math.PI * Math.min(1, (x + 2) / 41)), .7), dy = Math.abs(y - c);
     if (dy < .8) return FR(.25, x, y); if (dy > w) return null; if ((x + Math.round(dy * 1.3)) % 3 === 0) return null; return FR(.85 - dy / 7 - x / 90, x, y); });
   frondP.outline(.35);
-  const tuftP = new PX(16, 12), TG = ramp(['#14301c', '#22482a', '#346436', '#4c8040', '#6a9c50'], .25);
+  const tuftP = new PX(16, 12), TG = ramp(['#22483a', '#306440', '#428048', '#5c9c52', '#86b862'], .25);
   tuftP.fill((x, y) => { const blade = [1, 3, 4, 6, 8, 9, 11, 13, 14].includes(x), top = 12 - Math.round(4 + h2(x, 0, 7) * 8); return blade && y >= top ? TG(.3 + (12 - y) / 14 + (x % 3) * .08, x, y) : null; });
   const fibP = new PX(16, 20), FG = ramp(['#2a4a24', '#46703a', '#6a9450', '#a8c070', '#e0e0b0'], .25);
   fibP.fill((x, y) => { const blade = x % 2 === 0, top = Math.round(3 + h2(x, 1, 8) * 6); if (!blade || y < top) return null; return FG(y < top + 2 ? .95 : .3 + (20 - y) / 28, x, y); });
@@ -105,13 +105,13 @@ function mats() {
     wood: mat(cobbles(24, 24, { seed: 8, cols: ['#2a1a12', '#3e2818', '#5a3c22', '#74502e'] })),
     trunk: new THREE.MeshStandardMaterial({ map: texOf(trunkP.done()), roughness: 1 }),
     bark: new THREE.MeshStandardMaterial({ map: texOf(barkP.done()), roughness: 1 }),
-    frond: new THREE.MeshLambertMaterial({ map: texOf(frondP.done()), alphaTest: .5, side: THREE.DoubleSide }),
-    tuft: new THREE.MeshLambertMaterial({ map: texOf(tuftP.done()), alphaTest: .5, side: THREE.DoubleSide }),
+    frond: (() => { const t = texOf(frondP.done()); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .25, alphaTest: .5, side: THREE.DoubleSide }); })(),
+    tuft: (() => { const t = texOf(tuftP.done()); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .25, alphaTest: .5, side: THREE.DoubleSide }); })(),
     fiber: new THREE.MeshLambertMaterial({ map: texOf(fibP.done()), alphaTest: .5, side: THREE.DoubleSide }),
-    leafA: new THREE.MeshStandardMaterial({ color: '#2a5a30', roughness: 1, flatShading: true }),
-    leafB: new THREE.MeshStandardMaterial({ color: '#1e4426', roughness: 1, flatShading: true }),
-    leafC: new THREE.MeshStandardMaterial({ color: '#3a6c34', roughness: 1, flatShading: true }),
-    boulder: new THREE.MeshStandardMaterial({ color: '#5e5470', roughness: 1, flatShading: true }),
+    leafA: new THREE.MeshStandardMaterial({ color: '#3f8048', roughness: 1, flatShading: true, emissive: '#16301e' }),
+    leafB: new THREE.MeshStandardMaterial({ color: '#2e6440', roughness: 1, flatShading: true, emissive: '#10261a' }),
+    leafC: new THREE.MeshStandardMaterial({ color: '#5c9a4e', roughness: 1, flatShading: true, emissive: '#1e3a1e' }),
+    boulder: new THREE.MeshStandardMaterial({ color: '#867aa0', roughness: 1, flatShading: true, emissive: '#1e1830' }),
     pebble: new THREE.MeshStandardMaterial({ color: '#8a8494', roughness: 1, flatShading: true }),
     coco: new THREE.MeshStandardMaterial({ color: '#4a3418', roughness: .8 }),
     drift: new THREE.MeshStandardMaterial({ color: '#8a7a66', roughness: 1 }),
@@ -145,9 +145,9 @@ function paint(I, ext) {
   const T = Math.max(96, Math.min(256, Math.round(ext * 2 * 6.5))), mpp = ext * 2 / T, Hg = new Float32Array((T + 2) * (T + 2));
   for (let y = -1; y <= T; y++) for (let x = -1; x <= T; x++) Hg[(y + 1) * (T + 2) + x + 1] = heightAt(I, -ext + (x + .5) * mpp, -ext + (y + .5) * mpp);
   const hg = (x, y) => Hg[(y + 1) * (T + 2) + x + 1];
-  const SAND = ramp(['#4e3a32', '#6e5444', '#8e7258', '#ac8e6c', '#c8aa80'], .3), WET = ramp(['#2e2430', '#3e3036', '#504040'], .3);
-  const GRASS = ramp(['#112218', '#18301e', '#224226', '#30562e', '#426c36', '#5a8442'], .3), ROCK = ramp(['#241e2c', '#342c3e', '#463c52', '#5a4e66', '#70647c', '#8a7e94'], .3);
-  const DIRT = ramp(['#281e18', '#3c2c22', '#52402e', '#685236'], .3), UNDER = ramp(['#1c1a36', '#252246', '#2e2a52'], .3);
+  const SAND = ramp(['#7a5a5a', '#9e7868', '#c09a7c', '#dcb894', '#f0d4a8'], .3), WET = ramp(['#4a3a52', '#5e4a5e', '#74606a'], .3);
+  const GRASS = ramp(['#1e3a34', '#28503c', '#346a44', '#46844c', '#62a052', '#8cba62'], .3), ROCK = ramp(['#3a3050', '#4c4064', '#605278', '#76688e', '#8e80a4', '#aa9cbc'], .3);
+  const DIRT = ramp(['#4a3430', '#64483a', '#7e5e46', '#987654'], .3), UNDER = ramp(['#2a2650', '#34306a', '#3e3a7a'], .3);
   const sandTop = I.type === 'atoll' ? 1.2 : .48;
   // a dirt path from the lighthouse down to the shore
   let path = null; if (I.lp) { const a = Math.atan2(I.lp.z, I.lp.x), e = I.R * prof(I, a) * 1.0; path = [I.lp.x, I.lp.z, Math.cos(a) * e, Math.sin(a) * e]; I.pier = { a, e }; }
@@ -192,7 +192,7 @@ export function buildIsle(I) {
   const geo = new THREE.PlaneGeometry(ext * 2, ext * 2, N, N).rotateX(-Math.PI / 2), p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i)));
   geo.computeVertexNormals();
-  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: paint(I, ext), roughness: 1 })); ground.receiveShadow = true; ground.castShadow = true; g.add(ground);
+  const gt = paint(I, ext), ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .22, roughness: 1 })); ground.receiveShadow = true; ground.castShadow = true; g.add(ground);
   const solids = [], gather = [];
   // spot finder: tries random points matching a height / slope band
   const spot = (k, hMin, hMax, sMax, rMax = 1.05) => { for (let tries = 0; tries < 14; tries++) { const a = R(k * 7 + tries) * 6.283, d = Math.sqrt(R(k * 7 + tries + 900)) * I.R * rMax, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);

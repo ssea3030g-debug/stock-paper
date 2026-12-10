@@ -36,6 +36,7 @@ const SK = sky({ top: '#0f0c26', mid: '#3a2c62', hor: '#c9746a', moonDir: new TH
 const key = new THREE.DirectionalLight('#a99be0', 1.0); key.castShadow = true;
 key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 90 }); key.shadow.bias = -.0008; key.shadow.normalBias = .03;
 scene.add(key, key.target, new THREE.HemisphereLight('#6a5aa0', '#120c20', 1.1));
+const front = new THREE.DirectionalLight('#e8b8d0', .7); scene.add(front, front.target);   // 노을빛 앞쪽 보조광: 카메라 쪽 면(섬의 앞면)이 검게 죽지 않게
 // final pass: bloom (high quality only) + tone mapping and sRGB for every material, the sea and sky shaders included
 composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
 bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .7, .82); composer.addPass(bloom); composer.addPass(new OutputPass());
@@ -520,6 +521,7 @@ function frame(now) {
     P.needsUpdate = true; sailGeo.computeVertexNormals(); }
   SK.mesh.position.copy(camera.position);
   key.position.set(CT.x - 25, 30, CT.z - 30); key.target.position.set(CT.x, 0, CT.z);
+  { const fx2 = Math.sin(YAW.a), fz2 = Math.cos(YAW.a); front.position.set(CT.x + fx2 * 30 + fz2 * 12, 18, CT.z + fz2 * 30 - fx2 * 12); front.target.position.set(CT.x, 0, CT.z); }
 
   // sea follows (its pattern is in world space, so it never repeats or slides)
   SEA.mesh.position.set(Math.round(CT.x), 0, Math.round(CT.z));
