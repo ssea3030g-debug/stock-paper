@@ -5,6 +5,7 @@ import { mat, mesh, box, crate, barrel } from './kit.js';
 import { sky, sea, particles, beamCard, flick } from './fx.js';
 import { makeCastaway } from './castaway.js';
 import { isleAt, buildIsle, prof, groundAt, TYPE_LABEL } from './isle.js';
+import { createIntro } from './intro.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -18,11 +19,12 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 let HQ = true;
 try { HQ = localStorage.getItem('drift-q') !== 'low'; } catch (e) {}
 const camera = new THREE.PerspectiveCamera(50, 1, .3, 900);
-let composer = null, bloom = null;
+let composer = null, bloom = null, INTRO = null;
 function resize() {
   const w = innerWidth, h = innerHeight, target = HQ ? 540 : 360, pr = Math.max(.4, Math.min(devicePixelRatio, target / w));
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h;
   if (composer) { composer.setPixelRatio(pr); composer.setSize(w, h); bloom.enabled = HQ; }
+  if (INTRO) INTRO.resize(w, h, pr);
   camera.fov = w / h < .8 ? 56 : 42; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -335,7 +337,13 @@ let muted = false, started = false;
 $('mute').addEventListener('click', () => { muted = !muted; $('mute').textContent = muted ? '소리 끔' : '소리 켬'; if (seaGain) seaGain.gain.value = muted ? 0 : .25; });
 $('qual').addEventListener('click', () => { HQ = !HQ; $('qual').textContent = HQ ? '고화질' : '가볍게'; key.castShadow = HQ; try { localStorage.setItem('drift-q', HQ ? 'high' : 'low'); } catch (e) {} resize(); });
 $('qual').textContent = HQ ? '고화질' : '가볍게'; key.castShadow = HQ;
-$('start').addEventListener('click', () => { $('start').classList.add('gone'); started = true; sfx.start(); });
+const beginGame = () => { started = true; sfx.start(); };
+$('start').addEventListener('click', () => {
+  $('start').classList.add('gone');
+  if (new URLSearchParams(location.search).has('skipintro')) return beginGame();
+  INTRO = createIntro({ renderer, camera, mainScene: scene, getMuted: () => muted, onEnd: beginGame }); window.__INTRO = INTRO; INTRO.start();
+});
+$('introskip').addEventListener('click', () => INTRO && INTRO.skip());
 
 // —— World helpers ——
 const windAngle = t => .8 + 1.1 * Math.sin(t * .011) + .6 * Math.sin(t * .027 + 2);          // direction the wind blows toward
@@ -432,6 +440,7 @@ let last = performance.now(), fpsT = 0, fpsN = 0, streamT = 0, hudT = 0;
 stream(true);
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; clock += dt; const t = clock;
+  if (INTRO && INTRO.active && INTRO.tick(dt)) { requestAnimationFrame(frame); return; }
   fpsN++; fpsT += dt; if (fpsT > .5) { $('fps').textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; }
 
   // steering: the raft eases toward the stick, with drag and a slow turn
@@ -633,6 +642,7 @@ function frame(now) {
     for (const k of ['food', 'water', 'hp']) { const el = $('b-' + k); el.style.width = ST[k] + '%'; el.parentNode.classList.toggle('low', ST[k] < 25); }
     for (const I of islets) { const key2 = I.I.cx + ':' + I.I.cz; if (!discovered.has(key2) && Math.hypot(I.x - CT.x, I.z - CT.z) < I.r + 22) { discovered.add(key2); toast('새 섬 발견 · ' + I.I.name); } } }
   mapT -= dt; if (mapT < 0) { reveal(); drawMap(t); mapT = mapBig ? .05 : .15; }
+  if (INTRO && INTRO.active) INTRO.post(camera, S);
   composer.render();
   requestAnimationFrame(frame);
 }

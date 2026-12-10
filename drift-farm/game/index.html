@@ -79,6 +79,18 @@ body.sailing #netbtn{opacity:.35}
 .card p{margin:6px 0;font-size:17px;opacity:.9}
 .card .go{display:inline-block;margin-top:18px;padding:12px 26px;border-radius:10px;background:var(--amber);color:#2a1408;font-size:20px}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#0f0c26;font-size:18px}
+#intro{position:fixed;inset:0;pointer-events:none;z-index:15;display:none}
+#intro.on{display:block}
+#intro .bar{position:absolute;left:0;right:0;height:7vh;background:#000}#intro .t{top:0}#intro .b{bottom:0}
+#introlog{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(84vw,520px);opacity:0;transition:opacity .3s}
+#introlog .win{background:#1b1f4a;border:3px solid #f4f4ff;outline:3px solid #0b0a14;border-radius:4px;padding:16px 18px 22px;box-shadow:inset 0 0 0 3px #8890b8}
+#introlog h3{margin:0 0 10px;font-weight:400;font-size:20px;color:#c0c6e0;border-bottom:2px solid #59618c;padding-bottom:6px}
+#introlog .lines div{font-size:20px;line-height:1.7;min-height:1.7em;color:#f4f4ff}#introlog .lines div:last-of-type{color:#ffc76a}
+#introlog .lines i{display:inline-block;width:10px;height:3px;background:#ffc76a;margin-left:2px}
+#introtitle{position:absolute;left:0;right:0;top:15%;text-align:center;font-size:clamp(46px,13vw,92px);color:#fff4dc;opacity:0;text-shadow:0 4px 0 #3a1e2a,3px 0 0 #0b0a14,-3px 0 0 #0b0a14,0 -3px 0 #0b0a14,0 7px 24px #000a;letter-spacing:.04em}
+#introflash{position:absolute;inset:0;background:#fff;opacity:0}
+#introskip{position:absolute;right:calc(env(safe-area-inset-right) + 12px);top:calc(env(safe-area-inset-top) + 7vh + 8px);pointer-events:auto;font:15px "Do Hyeon",system-ui,sans-serif;color:#f4ead8;background:rgba(20,14,40,.5);border:1px solid rgba(255,230,190,.3);border-radius:8px;padding:6px 12px;cursor:pointer}
+body.intro .hud,body.intro #dist,body.intro #stats,body.intro #joy,body.intro #netbtn,body.intro #sailbtn,body.intro #walkbtn,body.intro #map,body.intro #mapcap,body.intro #toast{display:none!important}
 @media (prefers-reduced-motion:reduce){#toast.show{animation:none;opacity:1}}
 </style></head><body>
 <div id="load">바다를 펼치는 중…</div>
@@ -93,6 +105,7 @@ body.sailing #netbtn{opacity:.35}
 <button id="sailbtn">돛 올리기</button>
 <button id="walkbtn">내려서 걷기</button>
 <div id="bag"><div class="sheet"><h2>가방</h2><div id="inv"></div><h3>만들기</h3><div id="craft"></div><button id="bagclose">닫기</button></div></div>
+<div id="intro"><div class="bar t"></div><div class="bar b"></div><div id="introlog"><div class="win"><h3>항해일지</h3><div class="lines"></div></div></div><div id="introtitle">표류 농장</div><div id="introflash"></div><button id="introskip">건너뛰기</button></div>
 <div id="start"><div class="card"><h1>표류 농장</h1><p>왼쪽 스틱으로 뗏목을 몰고</p><p>바다를 톡 치면 그곳에 그물을 던지고</p><p>섬에 닿으면 내려서 걸어 다녀요</p><p>멀리 갈 땐 돛을 올리세요</p><p>화면을 좌우로 밀면 시점이 돌고</p><p>왼쪽 위 지도를 누르면 크게 봐요</p><span class="go">눌러서 출항</span></div></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module" src="game.js"></script>
