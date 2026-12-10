@@ -83,8 +83,8 @@ export function createIntro(ctx) {
     const shuttle = (() => { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(6, 2, 3), new THREE.MeshStandardMaterial({ color: '#8890b8', roughness: .7 })); g.add(b); const l1 = new THREE.Mesh(new THREE.BoxGeometry(.6, .6, .6), new THREE.MeshBasicMaterial({ color: '#ff5040' })); l1.position.set(-2.4, 1.3, 0); g.add(l1); const gl = glow('#9ad8ff', 6, 1); gl.position.set(3.4, 0, 0); g.add(gl); const pl = new THREE.PointLight('#cfe4ff', 80, 40, 1.6); pl.position.set(0, -2, 3); g.add(pl); return g; })();
     spaceG.add(shuttle);
     shots.hull = { group: spaceG, show: () => { spaceG.add(ship); ship.visible = true; ship.position.set(0, 0, 0); ship.scale.setScalar(1); ship.rotation.set(0, 0, 0); shuttle.visible = true; },
-      update(u) { shuttle.position.set(-440 + 40 * u + 170 - u * 75, 18, 120); },
-      cam(u) { const x = -440 + u * 40, k = ss(seg(u, 6, 10)); camera.position.set(x, lerp(26, 90, k), lerp(210, 260, k)); camera.lookAt(x + lerp(70, 160, k), lerp(0, -10, k), 0); } };
+      update(u) { shuttle.position.set(-200 - u * 30, 20, 60); },
+      cam(u) { const k = ss(u / 10), f = Math.pow(k, 1.6); camera.position.set(lerp(-292, 40, f), lerp(12, 250, f), lerp(92, 980, f)); camera.lookAt(lerp(-256, -10, k), lerp(-2, 0, k), 0); } };
     // 4. 외부: 자기장
     const rings = particles(700, (i, t, o) => { const j = i % 7, k = (i / 7 | 0) % 100, ph = ((t * .22 + j / 7) % 1); const x = 420 - ph * 560 + 0, r = 150 + (1 - ph) * 130 + j * 3, a = k / 100 * 6.283 + j * .7 + t * .3; o.x = x; o.y = Math.sin(a) * r * .8; o.z = Math.cos(a) * r; o.a = Math.sin(ph * 3.14) * (.5 + .5 * Math.sin(a * 5 + t * 2)) * .9; o.s = 2.2; o.r = .55 + .2 * j / 7; o.g = .25; o.b = 1; }, { scale: 1.4 });
     const fieldPlanet = bluePlanet(34); fieldPlanet.position.set(1100, 90, -700);
@@ -266,7 +266,7 @@ export function createIntro(ctx) {
     if (ended) return; ended = true; I.active = false; document.body.classList.remove('intro'); $('intro').classList.remove('on');
     if (AC) { try { master.gain.cancelScheduledValues(0); master.gain.setTargetAtTime(0, AC.currentTime, .12); setTimeout(() => AC.close(), 600); } catch (e) {} }
     if (seaFx) { mainScene.remove(seaFx); mainScene.remove(wreckG); seaFx = wreckG = null; }
-    titleEl().style.opacity = 0; logEl().style.opacity = 0; flashEl().style.opacity = 0; camera.fov = innerWidth / innerHeight < .8 ? 56 : 42; camera.updateProjectionMatrix();
+    titleEl().style.opacity = 0; logEl().style.opacity = 0; flashEl().style.opacity = 0; camera.fov = innerWidth / innerHeight < .8 ? 56 : 42; camera.far = 900; camera.updateProjectionMatrix();
     for (const k in shots) shots[k].hide && shots[k].hide(); onEnd();
   }
   I.resize = (w, h, pr) => { if (comp) { comp.setPixelRatio(pr); comp.setSize(w, h); } };
@@ -280,8 +280,10 @@ export function createIntro(ctx) {
     const lg = logEl(); lg.style.opacity = id === 'log' ? 1 : 0; if (id === 'log') lg.querySelector('.lines').innerHTML = LOG.map(([t1, s]) => `<div>${s.slice(0, Math.max(0, Math.floor((t - t1) * 16)))}</div>`).join('') + (Math.floor(t * 2) % 2 ? '<i></i>' : '');
     const tl = titleEl(); tl.style.opacity = t > T.title + 1 ? Math.min(1, (t - T.title - 1) / 1.5) * (1 - seg(t, 81.6, 83)) : 0;
     const fl = flashEl(); fl.style.opacity = t >= 60 && t < 60.9 ? 1 - (t - 60) / .9 : (t >= 59.55 && t < 60 ? seg(t, 59.55, 60) * 0 : 0);
+    if ((id === 'splash' || id === 'dawn') && camera.far !== 900) { camera.far = 900; camera.updateProjectionMatrix(); }
     if (id === 'splash' || id === 'dawn') { if (id === 'splash') I.splashU = t - T.splash; else I.splashU = 99; return false; }
     // 자체 씬
+    if (camera.far !== 9000) { camera.far = 9000; camera.updateProjectionMatrix(); }
     const s = shots[id]; s.update && s.update(u, t); s.cam && s.cam(u);
     I.stars.position.copy(camera.position); I.stars.material.uniforms.t.value = t; I.stars.visible = id !== 'win' && id !== 'con' && id !== 'cor' && id !== 'eng' || id === 'win';
     bloom.strength = id === 'entry' ? 1.1 : id === 'eng' ? .4 : id === 'win' ? .6 : .85; sc.background.set(id === 'log' ? '#000' : '#05040c');
