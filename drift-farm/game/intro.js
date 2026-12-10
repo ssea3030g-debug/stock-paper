@@ -45,6 +45,8 @@ export function createIntro(ctx) {
       if (win) for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { const k = h2(c, r, 11); if (k < .45) continue; const x = c * 8 + 3, y = r * 12 + 5, col = k > .85 ? '#fff0c0' : '#ffbe60'; p.rect(x, y, 2, 2, hex(col)); em.rect(x, y, 2, 2, hex(col)); }
       return win ? mat(p.done(), { rough: .7, em: em.done(), emCol: '#ffffff', emI: 1.2 }) : mat(p.done(), { rough: .7 }); };
     const PM = { hull: panel(false), hab: panel(true) }; PM.hull.userData.tile = 14; PM.hab.userData.tile = 9;
+    PM.solar = mat((() => { const p = new PX(16, 16); p.fill((x, y) => x % 8 === 0 || y % 4 === 0 ? hex('#8a90b0') : hex((x + y) % 5 ? '#1a2a6a' : '#2a3e8a')); return p.done(); })(), { rough: .3 }); PM.solar.metalness = .4; PM.solar.userData.tile = 4;
+    const LAMP = { lamp: new THREE.MeshBasicMaterial({ color: '#ffe8b8' }), red: new THREE.MeshBasicMaterial({ color: '#ff4a3a' }), green: new THREE.MeshBasicMaterial({ color: '#5aff7a' }) };
     const bin = atob(SHIP_B64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
     const gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf.buffer, '', res, rej));
     const ship = new THREE.Group(), mods = [], items = [[], [], [], [], [], [], []];
@@ -57,6 +59,8 @@ export function createIntro(ctx) {
         const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); let me;
         if (kind === 'hull' || kind === 'dark' || kind === 'hab') { const mm = PM[kind === 'hab' ? 'hab' : 'hull'].clone(); mm.color.copy(o.material.color); if (kind === 'dark') mm.color.multiplyScalar(.75); me = mesh(geo, mm, { cast: false, recv: false }); }
         else if (kind === 'glow') me = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#8ae8ff' }));
+        else if (LAMP[kind]) me = new THREE.Mesh(geo, LAMP[kind]);
+        else if (kind === 'solar') { const mm = PM.solar.clone(); me = mesh(geo, mm, { cast: false, recv: false }); }
         else { const mm = o.material.clone(); mm.flatShading = true; mm.needsUpdate = true; me = new THREE.Mesh(geo.index ? geo.toNonIndexed() : geo, mm); me.geometry.computeVertexNormals(); }
         me.geometry.translate(-cx, 0, 0); g.add(me);
       }

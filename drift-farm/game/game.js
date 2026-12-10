@@ -21,7 +21,7 @@ try { HQ = localStorage.getItem('drift-q') !== 'low'; } catch (e) {}
 const camera = new THREE.PerspectiveCamera(50, 1, .3, 900);
 let composer = null, bloom = null, INTRO = null;
 function resize() {
-  const w = innerWidth, h = innerHeight, target = HQ ? 540 : 360, pr = Math.max(.4, Math.min(devicePixelRatio, target / w));
+  const w = innerWidth, h = innerHeight, cine = INTRO && (INTRO.active || INTRO.starting), target = cine ? 1e9 : HQ ? 960 : 400, pr = Math.max(.4, Math.min(devicePixelRatio, 2, target / w));
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h;
   if (composer) { composer.setPixelRatio(pr); composer.setSize(w, h); bloom.enabled = HQ; }
   if (INTRO) INTRO.resize(w, h, pr);
@@ -337,11 +337,11 @@ let muted = false, started = false;
 $('mute').addEventListener('click', () => { muted = !muted; $('mute').textContent = muted ? '소리 끔' : '소리 켬'; if (seaGain) seaGain.gain.value = muted ? 0 : .25; });
 $('qual').addEventListener('click', () => { HQ = !HQ; $('qual').textContent = HQ ? '고화질' : '가볍게'; key.castShadow = HQ; try { localStorage.setItem('drift-q', HQ ? 'high' : 'low'); } catch (e) {} resize(); });
 $('qual').textContent = HQ ? '고화질' : '가볍게'; key.castShadow = HQ;
-const beginGame = () => { started = true; sfx.start(); };
+const beginGame = () => { started = true; sfx.start(); resize(); };
 $('start').addEventListener('click', () => {
   $('start').classList.add('gone');
   if (new URLSearchParams(location.search).has('skipintro')) return beginGame();
-  INTRO = createIntro({ renderer, camera, mainScene: scene, getMuted: () => muted, onEnd: beginGame }); window.__INTRO = INTRO; INTRO.start();
+  INTRO = createIntro({ renderer, camera, mainScene: scene, getMuted: () => muted, onEnd: beginGame }); window.__INTRO = INTRO; INTRO.start().then(resize);
 });
 $('introskip').addEventListener('click', () => INTRO && INTRO.skip());
 
