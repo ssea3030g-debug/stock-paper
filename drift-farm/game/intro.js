@@ -41,18 +41,14 @@ export function createIntro(ctx) {
     // ── 여명호: Sculta로 모델링한 일곱 조각 (ship_data.js). 창문 무늬만 게임 쪽에서 입힌다 ──
     // 패널 질감(중성 회색, 이음선·디더) — 모델 색을 곱해 쓴다. 거주 고리에만 작은 창 불빛.
     const panel = (win) => { const p = new PX(48, 48), em = new PX(48, 48), PR = ramp(['#6a6e7c', '#8a8e9c', '#a8acb8', '#c4c8d2', '#dfe2ea'], .3);
-      p.fill((x, y) => { const cell = (Math.floor(x / 12) * 7 + Math.floor(y / 12) * 13) % 5; let v = .45 + cell * .06 + (fbm(x * .3, y * .3, 4, 2) - .5) * .25; if (x % 12 === 0 || y % 12 === 0) v = .12; else if (x % 12 === 1 || y % 12 === 1) v += .18; return PR(v, x, y); });
-      for (let k = 0; k < 10; k++) { const x = h2(k, 1, 9) * 44 | 0, y = h2(k, 2, 9) * 44 | 0; p.rect(x + 2, y + 2, 3, 2, hex('#3a3e4c')); }
-      for (let cy = 0; cy < 4; cy++) for (let cx = 0; cx < 4; cx++) { const ox = cx * 12, oy = cy * 12;   // 판금 패널
-        for (const [rx, ry] of [[3, 3], [9, 3], [3, 9], [9, 9]]) { p.set(ox + rx, oy + ry, hex('#e4e8f2')); p.set(ox + rx + 1, oy + ry + 1, hex('#3a3e4c')); }   // 리벳
-        if (h2(cx, cy, 22) > .55) p.rect(ox + 4, oy + 5 + (h2(cx, cy, 23) * 3 | 0), 5, 1, hex('#2a2e3c')); }                                               // 긁힌 자국
-      for (let k = 0; k < 6; k++) { const x = h2(k, 5, 24) * 46 | 0, y0 = h2(k, 6, 24) * 20 | 0; for (let y = y0; y < y0 + 10 + (h2(k, 7, 24) * 14 | 0) && y < 48; y++) if ((x + y) % 5) p.set(x, y, hex(y % 3 ? '#2a2c38' : '#3a3c48')); }   // 아래로 흐른 그을음
+      p.fill((x, y) => { const cx = Math.floor(x / 24), cy = Math.floor(y / 24), tone = .62 + (h2(cx, cy, 21) - .5) * .12 + (fbm(x * .08, y * .08, 4, 2) - .5) * .1;   // 큰 판금 패널, 은은한 색조 차이
+        let v = tone; if (x % 24 === 0 || y % 24 === 0) v -= .16; else if (x % 24 === 1 || y % 24 === 1) v += .05; return PR(v, x, y); });
       if (win) for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { const k = h2(c, r, 11); if (k < .3) continue; const x = c * 8 + 3, y = r * 12 + 5, col = k > .85 ? '#fff0c0' : '#ffbe60'; p.rect(x, y, 2, 2, hex(col)); em.rect(x, y, 2, 2, hex(col)); }
       return win ? mat(p.done(), { rough: .7, em: em.done(), emCol: '#ffffff', emI: 1.2 }) : mat(p.done(), { rough: .7 }); };
     const pm = new THREE.PMREMGenerator(renderer), shipEnv = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose();
     const PM = { hull: panel(false), hab: panel(true) };
     // 금속 선체: 환경 반사 + 가장자리 푸른 림 라이트(행성빛)
-    const shipMat = m => { m.metalness = .55; m.roughness = .42; m.envMap = shipEnv; m.envMapIntensity = .75;
+    const shipMat = m => { m.metalness = .3; m.roughness = .5; m.envMap = shipEnv; m.envMapIntensity = .3;
       m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(.28, .42, .8) * .35 * pow(1. - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.), 3.);'); }; return m; }; PM.hull.userData.tile = 14; PM.hab.userData.tile = 9;
     PM.solar = mat((() => { const p = new PX(16, 16); p.fill((x, y) => x % 8 === 0 || y % 4 === 0 ? hex('#8a90b0') : hex((x + y) % 5 ? '#1a2a6a' : '#2a3e8a')); return p.done(); })(), { rough: .3 }); PM.solar.metalness = .4; PM.solar.userData.tile = 4;
     const LAMP = { lamp: new THREE.MeshBasicMaterial({ color: '#ffe8b8' }), red: new THREE.MeshBasicMaterial({ color: '#ff4a3a' }), green: new THREE.MeshBasicMaterial({ color: '#5aff7a' }) };
@@ -67,17 +63,19 @@ export function createIntro(ctx) {
       const g = new THREE.Group(); tmp.makeEmpty(); for (const [o] of list) tmp.expandByObject(o); const cx = (tmp.min.x + tmp.max.x) / 2; g.position.x = cx; ship.add(g); mods.push(g);
       for (const [o, kind] of list) {
         const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); let me;
-        if (kind === 'hull' || kind === 'dark' || kind === 'hab') { const mm = shipMat(PM[kind === 'hab' ? 'hab' : 'hull'].clone()); mm.color.copy(o.material.color); if (kind === 'dark') mm.color.multiplyScalar(.75); me = mesh(geo, mm, { cast: false, recv: false }); }
+        if (kind === 'hull' || kind === 'dark' || kind === 'hab') { const mm = shipMat(PM[kind === 'hab' ? 'hab' : 'hull'].clone()); mm.color.copy(o.material.color); if (kind === 'dark') mm.color.multiplyScalar(.75); me = mesh(geo, mm, { cast: true, recv: true }); }
         else if (kind === 'glow') me = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#8ae8ff' }));
         else if (LAMP[kind]) me = new THREE.Mesh(geo, LAMP[kind]);
-        else if (kind === 'solar') { const mm = shipMat(PM.solar.clone()); mm.roughness = .25; me = mesh(geo, mm, { cast: false, recv: false }); }
+        else if (kind === 'solar') { const mm = shipMat(PM.solar.clone()); mm.roughness = .25; me = mesh(geo, mm, { cast: true, recv: true }); }
         else { const mm = o.material.clone(); mm.flatShading = true; mm.needsUpdate = true; me = new THREE.Mesh(geo.index ? geo.toNonIndexed() : geo, mm); me.geometry.computeVertexNormals(); }
         me.geometry.translate(-cx, 0, 0); g.add(me);
       }
     });
     I.ship = ship; I.mods = mods; sc.add(ship);
-    const lightRig = (g, k = 1) => { const d = new THREE.DirectionalLight('#fff2e0', 1.7 * k); d.position.set(-500, 260, 420); const d2 = new THREE.DirectionalLight('#6a7ad8', .45 * k); d2.position.set(400, -120, -300); g.add(d, d2, new THREE.HemisphereLight('#3a4a88', '#0a0a18', .22 * k)); };
-    const spaceG = new THREE.Group(); sc.add(spaceG); lightRig(spaceG); spaceG.add(ship);
+    const lightRig = (g, k = 1, shadow = false) => { const d = new THREE.DirectionalLight('#fff2e0', 2.6 * k); d.position.set(-420, 420, 160);
+      if (shadow) { d.castShadow = true; d.shadow.mapSize.set(2048, 2048); Object.assign(d.shadow.camera, { left: -420, right: 420, top: 200, bottom: -200, near: 100, far: 1400 }); d.shadow.bias = -.0004; d.shadow.normalBias = .6; }
+      const d2 = new THREE.DirectionalLight('#6a7ad8', .3 * k); d2.position.set(300, -80, 500); g.add(d, d2, new THREE.HemisphereLight('#3a4a88', '#0a0a18', .07 * k)); };
+    const spaceG = new THREE.Group(); sc.add(spaceG); lightRig(spaceG, 1, true); spaceG.add(ship);
 
     // ── 행성들 ──
     const planetTex = (cols, o = {}) => { const p = new PX(128, 64), R2 = ramp(cols, .3); p.fill((x, y) => { const b = o.bands ? Math.sin(y / 64 * o.bands + fbm(x * .05, y * .1, 7, 2) * 2) * .5 + .5 : fbm(x * .08, y * .16, o.seed || 1, 4); let v = b; if (o.clouds && fbm(x * .1 + 5, y * .2, 9, 3) > .56) v = .95; return R2(v, x, y); }); return texOf(p.done()); };

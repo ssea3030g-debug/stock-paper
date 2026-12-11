@@ -62,19 +62,19 @@ export function makeCastaway() {
   const tail = new THREE.Group(); tail.position.set(-.08, .46, -.12); waist.add(tail);
   tail.add(box(.07, .2, .04, M.scarf, 0, -.1, -.02)); tail.add(box(.06, .12, .035, M.scarfD, .03, -.24, -.05));
   // 머리 (목 피벗)
-  const neck = new THREE.Group(); neck.position.set(0, .5, 0); waist.add(neck);
-  neck.add(box(.1, .06, .1, M.skin, 0, .02, 0));
+  const neck = new THREE.Group(); neck.position.set(0, .45, 0); waist.add(neck);
+  neck.add(box(.13, .14, .13, M.skin, 0, .0, 0));
   const headM = [M.skinD, M.skinD, M.hair, M.skin, M.face, M.hair];             // +x -x +y -y +z(얼굴) -z(뒤통수)
   const head = new THREE.Mesh(new RoundedBoxGeometry(.3, .3, .28, 4, .085), headM); head.position.set(0, .2, 0); head.castShadow = true; neck.add(head);
   neck.add(box(.32, .12, .3, M.hair, 0, .32, -.01)); neck.add(box(.31, .2, .08, M.hair, 0, .23, -.12));   // 머리카락
   // 밀짚모자
-  const hat = new THREE.Group(); hat.position.set(0, .38, 0); hat.rotation.x = -.08; neck.add(hat);
+  const hat = new THREE.Group(); hat.position.set(0, .34, 0); hat.rotation.x = -.08; neck.add(hat);
   const brim = new THREE.Mesh(new THREE.CylinderGeometry(.36, .37, .03, 24), M.hat); brim.castShadow = true; hat.add(brim);
   const crown = new THREE.Mesh(new THREE.CylinderGeometry(.16, .18, .14, 20), M.hat); crown.position.y = .08; crown.castShadow = true; hat.add(crown);
   const band = new THREE.Mesh(new THREE.CylinderGeometry(.185, .185, .04, 20), M.band); band.position.y = .03; hat.add(band);
   // 팔 (어깨 피벗)
-  const arm = sx => { const sh = new THREE.Group(); sh.position.set(sx * .225, .41, 0); waist.add(sh);
-    sh.add(box(.11, .2, .12, M.shirt, 0, -.09, 0));                              // 걷은 소매
+  const arm = sx => { const sh = new THREE.Group(); sh.position.set(sx * .2, .4, 0); waist.add(sh);
+    sh.add(box(.14, .24, .14, M.shirt, 0, -.09, 0));                              // 걷은 소매
     const el = new THREE.Group(); el.position.set(0, -.2, 0); sh.add(el);
     el.add(cap(.046, .13, M.skin, 0, -.11, 0)); const hand = new THREE.Mesh(new THREE.SphereGeometry(.058, 12, 10), M.skin); hand.position.set(0, -.25, 0); hand.castShadow = true; el.add(hand); return { sh, el, hand }; };
   const AR = arm(-1), AL = arm(1);   // 오른팔(-x 쪽)이 던지는 팔
