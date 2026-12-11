@@ -133,7 +133,7 @@ export function createIntro(ctx) {
     shots.win = { group: winG,
       update(u, t) {
         const pose = u > 3.2 && u < 6.2 ? 'follow' : (u % 2.6 < .12 ? 'blink' : (u * .8 | 0) % 2 ? 'idle1' : 'idle0');
-        hw.frame(pose); faceCam(hw); winPlanet.rotation.y = u * .02; },
+        hw.frame(pose); hw.update(.016, Math.PI * .78, t); winPlanet.rotation.y = u * .02; },
       cam(u) { camera.position.set(5000 + .3 - u * .015, 1.6, 2.5 - u * .05); camera.lookAt(5000 - .1, 1.8, -3); } };
     // 5. 계기판
     const conG = new THREE.Group(); conG.position.set(7000, 0, 0); { conG.add(new THREE.HemisphereLight('#3a4a8a', '#0a0818', .8)); }
@@ -160,9 +160,9 @@ export function createIntro(ctx) {
     corM.userData.tile = 2; const tun = mesh(new THREE.BoxGeometry(4, 3.2, 160), corM); tun.position.set(0, 1.6, -60); corG.add(tun); corG.add(new THREE.AmbientLight('#ff7a6a', .9));
      const corLights = []; for (let i = 0; i < 8; i++) { const l = new THREE.PointLight('#ff3a2a', 0, 12, 2); l.position.set(0, 2.6, -i * 9); corG.add(l); corLights.push(l); const st = new THREE.Mesh(new THREE.BoxGeometry(.6, .08, 2.4), new THREE.MeshBasicMaterial({ color: '#ff7a5a' })); st.position.set(0, 3.15, -i * 9); st.userData.i = i; corG.add(st); }
     for (let i = 0; i < 12; i++) for (const sd of [-1, 1]) { const z = -5 - i * 7; const d = new THREE.Mesh(new THREE.BoxGeometry(.12, 2.4, 1.5), new THREE.MeshStandardMaterial({ color: '#3a4268', roughness: .6 })); d.position.set(sd * 1.93, 1.2, z); corG.add(d); const fr = new THREE.Mesh(new THREE.BoxGeometry(.16, 2.6, .12), new THREE.MeshStandardMaterial({ color: '#8890b8', roughness: .5 })); fr.position.set(sd * 1.92, 1.3, z + .8); corG.add(fr); const fr2 = fr.clone(); fr2.position.z = z - .8; corG.add(fr2); }
-    const runners = [0, 1, 2, 3].map(i => { const r = makeCastaway(); r.mesh.material = r.mesh.material.clone(); r.mesh.material.color.set('#030208'); r.mesh.material.emissive = new THREE.Color('#030208'); r.mesh.scale.set(1.35, 1.35, 1); corG.add(r.root); return r; });
+    const runners = [0, 1, 2, 3].map(i => { const r = makeCastaway(); r.tint('#030208'); r.root.scale.setScalar(1.12); r.walk = 2; corG.add(r.root); return r; });
     shots.cor = { group: corG, update(u, t) { const pul = .5 + .5 * Math.sin(u * 7); corLights.forEach((l, i) => l.intensity = (pul > .35 ? 14 : 2.5) * (i % 2 ? .8 : 1)); corG.children.forEach(c => { if (c.userData.i !== undefined) c.material.color.set(pul > .35 ? '#ff8a6a' : '#7a1a2a'); });
-        runners.forEach((r, i) => { r.root.position.set((i % 2 ? .6 : -.6) * (i > 1 ? 1 : .6), 0, -9.5 - i * 2.1 - u * 5.6 + Math.sin(u * 3 + i) * .1 + 0); r.frame((u * 8 + i | 0) % 2 ? 'wind' : 'follow'); faceCam(r); r.mesh.scale.x = -1.35; }); },
+        runners.forEach((r, i) => { r.root.position.set((i % 2 ? .6 : -.6) * (i > 1 ? 1 : .6), 0, -9.5 - i * 2.1 - u * 5.6 + Math.sin(u * 3 + i) * .1 + 0); r.frame('idle0'); r.update(.03, Math.PI, t + i); }); },
       cam(u) { camera.position.set(9000 + Math.sin(u * 2) * .05, 1.55 + Math.sin(u * 8) * .03, -u * 6.6); camera.lookAt(9000, 1.5, -u * 6.6 - 10); } };
     // 7. 기관실
     const engG = new THREE.Group(); engG.position.set(11000, 0, 0);
@@ -172,10 +172,10 @@ export function createIntro(ctx) {
     for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(2.7, .35, 6, 18), new THREE.MeshStandardMaterial({ color: '#3a4a6a', roughness: .5, emissive: '#1a8aa0', emissiveIntensity: 1.2 })); r.rotation.x = Math.PI / 2; r.position.set(0, 1.6 + i * 2.8, -7); engG.add(r); }
     const coreG = glow('#4ad0e8', 9, .8); coreG.position.set(0, 5.5, -6); engG.add(coreG); const coreL = new THREE.PointLight('#5ad8f0', 55, 30, 1.6); coreL.position.set(0, 4, -5); engG.add(coreL); engG.add(new THREE.HemisphereLight('#203a5a', '#050810', .5));
     const steam = particles(120, (i, t, o) => { const k = ((t * .3 + h2(i, 1) * 3) % 1); o.x = (h2(i, 2) - .5) * 9; o.y = k * 9; o.z = -7 + (h2(i, 3) - .5) * 5 + 2; o.a = Math.sin(k * 3.14) * .1; o.s = 3; o.r = .5; o.g = .85; o.b = 1; }, { scale: 1.2, soft: 1 }); engG.add(steam);
-    const gm = makeCastaway(); gm.mesh.material = gm.mesh.material.clone(); gm.mesh.material.color.set('#05070c'); gm.mesh.scale.set(1.12, 1.12, 1); gm.root.position.set(-2.3, 0, -2.2); engG.add(gm.root);
+    const gm = makeCastaway(); gm.tint('#05070c'); gm.root.scale.setScalar(.95); gm.root.position.set(-2.3, 0, -2.2); engG.add(gm.root);
     const lever = new THREE.Mesh(new THREE.BoxGeometry(.12, 2.2, .12), new THREE.MeshStandardMaterial({ color: '#8890b8' })); lever.position.set(-.9, 1.2, -2.3); engG.add(lever); const lt = new THREE.Mesh(new THREE.BoxGeometry(.4, .2, .2), new THREE.MeshBasicMaterial({ color: '#d8333a' })); lt.position.set(-.9, 2.4, -2.3); engG.add(lt);
     const shL = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: '#000' })), shR = shL.clone(); camera.add(shL, shR); shL.visible = shR.visible = false;
-    shots.eng = { group: engG, update(u, t) { steam.userData.update(t); gm.frame(u * 1.4 % 2 > 1 ? 'wind' : 'idle1'); faceCam(gm); lever.rotation.z = Math.sin(u * 8) * .08; coreL.intensity = 52 + Math.sin(u * 11) * 10;
+    shots.eng = { group: engG, update(u, t) { steam.userData.update(t); gm.frame(u * 1.4 % 2 > 1 ? 'follow' : 'idle1'); gm.update(.03, Math.PI * .7, t); lever.rotation.z = Math.sin(u * 8) * .08; coreL.intensity = 52 + Math.sin(u * 11) * 10;
         const sh = seg(u, 3.4, 3.95), w = sh * 20; shL.visible = shR.visible = sh > 0; shL.position.set(-20 - 10 + w, 0, -1.2); shR.position.set(20 + 10 - w, 0, -1.2); },
       hide() { shL.visible = shR.visible = false; },
       cam(u) { camera.position.set(11000 + lerp(3.2, 1.2, u / 4), lerp(1.9, 1.7, u / 4), lerp(10, 5, eio(u / 4))); camera.lookAt(11000 - .6, 2.6, -5); } };

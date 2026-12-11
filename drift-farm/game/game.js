@@ -552,8 +552,14 @@ function frame(now) {
   const nt = clock - N.t0;
   let f = onFoot && F.walk > .3 ? (Math.floor(t * 9) % 2 ? 'idle1' : 'idle0') : sp > 1 ? (Math.floor(t * 4) % 2 ? 'idle1' : 'idle0') : (Math.floor(t * 1.6) % 2 ? 'idle1' : 'idle0');
   if (N.st === 'fly') f = nt < .12 ? 'wind' : nt < .3 ? 'throw' : 'follow'; else if (N.st !== 'idle') f = 'follow';
-  hero.frame(f); hero.face(camera);
-  if (N.st !== 'idle') { _w.copy(N.to).project(camera); _v.copy(hero.root.position).project(camera); hero.mesh.scale.x = _w.x < _v.x ? -1 : 1; } else hero.mesh.scale.x = onFoot ? F.flip : 1;
+  hero.frame(f); hero.walk = onFoot ? F.walk : 0;
+  { const hp = hero.root.position; let want;   // 3D 후프가 바라볼 방향: 그물 던지는 곳 > 걷는 방향 > 항해 중엔 뱃머리 > 그 밖엔 카메라 쪽 3/4
+    if (N.st !== 'idle') want = Math.atan2(N.to.x - hp.x, N.to.z - hp.z);
+    else if (onFoot && F.walk > .3) want = Math.atan2(F.vx, F.vz);
+    else if (onFoot) want = hero.heading;
+    else if (mode > .5) want = S.hd;
+    else want = YAW.a + .55;
+    hero.update(dt, want, t); }
   fill.position.set(hero.root.position.x + .5, 1.6, hero.root.position.z + 2.2);
   sprouts.forEach((s, i) => { s.rotation.z = Math.sin(t * 2 + i) * .06; });
 

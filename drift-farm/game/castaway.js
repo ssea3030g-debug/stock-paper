@@ -1,98 +1,103 @@
-// The castaway: pixel sprite drawn per pose (3/4 side view facing right), packed into one atlas.
-// Straw hat, the one saturated colour in the set (a red scarf), rolled-sleeve shirt, navy shorts, bare legs.
+// 후프(주인공): 3D 로우폴리 캐릭터. 상자·원기둥 부품에 도트 질감, 관절은 피벗 그룹.
+// 밀짚모자, 빨간 스카프(유일한 채도 높은 색), 소매 걷은 셔츠, 남색 반바지, 맨다리.
+// 이전 스프라이트와 같은 사용법: root(발 위치), mesh(몸 전체), frame(포즈 이름), hand(던지는 손 월드 위치)
+// 3D라서 방향은 update(dt, heading, t)로 정한다. walk(0..1)를 주면 걷는 동작.
 import * as THREE from 'three';
-import { PX, ramp, hex, texOf, billboard, blob } from './px.js';
+import { PX, ramp, hex, texOf, blob } from './px.js';
 
 export const SPX = 1 / 30;
-const FW = 34, FH = 50;
 const C = {
-  hat: ramp(['#5a4220', '#8c6a34', '#c09a52', '#e4c67c'], .22),
-  band: ramp(['#3a2a16', '#5a4022'], .22),
-  scarf: ramp(['#5c0c12', '#9a1820', '#d42a2a', '#f2524a'], .22),
-  shirt: ramp(['#6f6a62', '#a8a196', '#d6cfc0', '#f1ebdc'], .22),
-  shorts: ramp(['#141a30', '#232d4e', '#344270', '#4a5a90'], .22),
-  skin: ramp(['#8a5236', '#b87a56', '#dea27c', '#f3c49e'], .22),
-  hair: ramp(['#1e120e', '#3a2418', '#5a3a26'], .22),
-  rope: ramp(['#4a3820', '#7a6038', '#a88a54', '#cdb478'], .22),
+  hat: ramp(['#5a4220', '#8c6a34', '#c09a52', '#e4c67c'], .22), band: '#3a2a16',
+  scarf: '#c8282a', scarfD: '#8a1820', shirt: ramp(['#8f897e', '#b8b1a4', '#d6cfc0', '#f1ebdc'], .22),
+  shorts: '#2a3458', skin: '#dea27c', skinD: '#b87a56', hair: '#3a2418', shoe: '#3a2a1e', ink: '#1a1016',
 };
-const INK = hex('#1a1016');
+const pxMat = (P, o = {}) => new THREE.MeshStandardMaterial({ map: texOf(P.done()), roughness: o.rough ?? .95, flatShading: true });
+const flat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.rough ?? .9, flatShading: true });
 
-function netBundle(P, x, y) {   // a bunched net held in the hand: rope knots
-  for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) {
-    const dx = i - 3, dy = j - 3; if (dx * dx + dy * dy > 11) continue;
-    if ((i + j) % 2 === 0 || j === 0) P.set(x + i, y + j, C.rope(.4 + (3 - j) * .08 + (i % 3 === 0 ? .2 : 0), x + i, y + j));
-  }
-  P.set(x + 3, y + 7, C.rope(.3, 0, 0)); P.set(x + 2, y + 8, C.rope(.3, 0, 0));
+function textures() {
+  // 셔츠: 단추·주머니·주름
+  const sh = new PX(16, 16); sh.fill((x, y) => C.shirt(.62 + (x % 5 === 0 ? -.12 : 0) + (y > 12 ? -.1 : 0), x, y)); sh.set(8, 3, hex('#8a8070')); sh.set(8, 7, hex('#8a8070')); sh.set(8, 11, hex('#8a8070')); sh.rect(2, 5, 4, 3, C.shirt(.4, 0, 0));
+  // 얼굴: 눈 두 점, 볼, 입
+  const face = (blink) => { const f = new PX(10, 10); f.fill((x, y) => hex(y < 2 ? C.hair : C.skin)); f.rect(0, 2, 1, 3, hex(C.hair)); f.rect(9, 2, 1, 3, hex(C.hair));
+    if (blink) { f.rect(2, 5, 2, 1, hex(C.ink)); f.rect(6, 5, 2, 1, hex(C.ink)); } else { f.rect(2, 4, 2, 2, hex(C.ink)); f.rect(6, 4, 2, 2, hex(C.ink)); f.set(2, 4, hex('#f4f0ff')); f.set(6, 4, hex('#f4f0ff')); }
+    f.rect(1, 6, 2, 1, hex('#e88a7a')); f.rect(7, 6, 2, 1, hex('#e88a7a')); f.rect(4, 7, 2, 1, hex('#8a4a3a')); return f; };
+  const hat = new PX(16, 4); hat.fill((x, y) => C.hat(.55 + ((x + y) % 3 === 0 ? -.2 : 0) + (y === 0 ? .2 : 0), x, y));
+  return { shirt: pxMat(sh), face: pxMat(face(false)), faceB: pxMat(face(true)), hat: pxMat(hat), skin: flat(C.skin), skinD: flat(C.skinD), hair: flat(C.hair), shorts: flat(C.shorts),
+    scarf: flat(C.scarf), scarfD: flat(C.scarfD), shoe: flat(C.shoe), band: flat(C.band) };
 }
 
-function draw(P, p) {
-  const by = p.bob || 0, top = 18 + by;
-  // Legs (bare) + sandals
-  const legs = p.lunge ? [[11, 0], [20, 0]] : [[13, 0], [18, 0]];
-  legs.forEach(([lx], i) => {
-    for (let y = 37; y < 48; y++) for (let x = lx; x < lx + 3; x++) P.set(x, y, C.skin((i ? .55 : .75) - (x === lx ? .25 : 0) - (y > 44 ? .1 : 0), x, y));
-    P.rect(lx - (i ? 0 : 1), 47, 5, 1, C.band(.4, 0, 0));
-  });
-  // Shorts
-  P.poly([[11, 31 + by], [23, 31 + by], [24, 38], [10, 38]], (x, y) => C.shorts(.55 - (x - 10) * .025 + (y === 37 ? -.2 : 0), x, y));
-  // Shirt (loose, untucked)
-  P.poly([[11, top], [22, top], [24, 33 + by], [10, 33 + by]], (x, y) => {
-    const u = (y - top) / 15, s = (x - 10) / 14; let v = .7 - s * .35 + (1 - u) * .1;
-    if ((x + (y >> 2)) % 6 === 0 && u > .3) v -= .15; return C.shirt(v, x, y);
-  });
-  // Red scarf knotted at the neck, tail fluttering behind
-  P.rect(12, top - 1, 10, 3, C.scarf(.55, 0, 0)); P.rect(12, top - 1, 10, 1, C.scarf(.85, 0, 0));
-  const fl = p.flutter || 0;
-  [[11, top + 1], [10, top + 1 + (fl ? 0 : 1)], [9, top + 2], [8, top + 2 + fl], [7, top + 3]].forEach(([x, y], i) => { P.set(x, y, C.scarf(.5 - i * .06, 0, 0)); P.set(x, y + 1, C.scarf(.3, 0, 0)); });
-  // Head
-  const hx = 17 + (p.look || 0), hy = 12 + by;
-  P.ellipse(hx, hy + 1, 4.6, 4.8, (x, y, dx, dy) => C.skin(.62 - dx * .08 - dy * .3 + (dx > .55 ? -.2 : 0), x, y));
-  for (let y = hy - 2; y < hy + 3; y++) P.set(hx - 4, y, C.hair(.5, 0, y));   // hair at the nape
-  const ey = Math.round(hy + 1);
-  if (p.blink) { P.set(hx + 2, ey, C.skin(.2, 0, 0)); P.set(hx - 1, ey, C.skin(.2, 0, 0)); }
-  else { P.set(hx + 2, ey, INK); P.set(hx + 2, ey - 1, INK); P.set(hx - 1, ey, INK); P.set(hx - 1, ey - 1, INK); }
-  P.set(hx + 3, ey + 2, hex('#d8806a')); P.set(hx + 4, ey + 1, C.skin(.4, 0, 0));
-  // Straw hat: wide brim + crown
-  for (let x = hx - 8; x <= hx + 8; x++) { const e = Math.abs(x - hx) > 6; P.set(x, hy - 3, C.hat(e ? .55 : .75, x, 0)); P.set(x, hy - 2, C.hat(.35, x, 1)); }
-  P.ellipse(hx, hy - 5.5, 5, 3, (x, y, dx, dy) => C.hat(.85 - dy * .25 - dx * .1 + ((x + y) % 3 === 0 ? -.12 : 0), x, y));
-  P.rect(hx - 4, hy - 4, 9, 1, C.band(.6, 0, 0));
-  // Arms
-  const arm = p.arm || 'low';
-  const sleeve = pts => pts.forEach(([x, y], i) => { P.set(x, y, i < 2 ? C.shirt(.6, x, y) : C.skin(.62, x, y)); P.set(x, y + 1, i < 2 ? C.shirt(.35, x, y) : C.skin(.38, x, y)); });
-  if (arm === 'low') { sleeve([[21, top + 2], [22, top + 3], [22, top + 5], [23, top + 7], [23, top + 9], [23, top + 11]]); P.rect(23, top + 12, 2, 2, C.skin(.6, 0, 0)); }
-  if (arm === 'wind') {   // arm swung back, net bundle behind the shoulder
-    sleeve([[11, top + 1], [10, top], [9, top - 1], [8, top - 2], [7, top - 3]]); netBundle(P, 1, top - 9);
-    P.set(23, top + 8, C.skin(.4, 0, 0));
-  }
-  if (arm === 'throw') { sleeve([[21, top + 1], [22, top], [24, top - 1], [26, top - 2], [28, top - 3], [30, top - 4]]); P.rect(31, top - 5, 2, 2, C.skin(.65, 0, 0)); }
-  if (arm === 'follow') { sleeve([[21, top + 2], [23, top + 3], [25, top + 4], [27, top + 5], [28, top + 6]]); P.rect(29, top + 6, 2, 2, C.skin(.6, 0, 0)); P.line(30, top + 7, 33, top + 9, C.rope(.6, 0, 0)); }
-  if (!p.lunge && arm !== 'wind') P.set(10, top + 9, C.skin(.35, 0, 0));
-}
+const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); me.position.set(x, y, z); me.castShadow = true; return me; };
 
+// 포즈: 관절 각도(라디안). sR/sL = 어깨 [앞뒤, 옆], eR/eL = 팔꿈치, hR/hL = 엉덩이, kR/kL = 무릎, tw = 상체 비틀기, lean = 앞숙임
 const POSES = {
-  idle0: { arm: 'low' }, idle1: { arm: 'low', bob: 1, flutter: 1 }, blink: { arm: 'low', blink: 1 },
-  wind: { arm: 'wind', lunge: 1, look: 1, flutter: 1 },
-  throw: { arm: 'throw', lunge: 1, look: 1 },
-  follow: { arm: 'follow', lunge: 1, look: 1, flutter: 1 },
+  idle0: {}, idle1: { bob: .012 }, blink: { blink: 1 },
+  wind: { sR: [2.4, -.3], eR: -.9, sL: [-.5, .2], tw: .55, lean: -.08, hR: -.15, kR: .2 },
+  throw: { sR: [-2.5, -.15], eR: -.15, sL: [.6, .25], tw: -.5, lean: .16, hR: .35, hL: -.25, kL: .3 },
+  follow: { sR: [-1.25, -.05], eR: -.1, sL: [.35, .2], tw: -.25, lean: .1 },
 };
 
 export function makeCastaway() {
-  const names = Object.keys(POSES), n = names.length, P = new PX(FW * n, FH);
-  names.forEach((k, i) => {
-    const p1 = new PX(FW, FH); draw(p1, POSES[k]); p1.outline(.3);
-    for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) { const c = p1.get(x, y); if (c) P.set(i * FW + x, y, c); }
-  });
-  const tex = texOf(P.done()); tex.repeat.set(1 / n, 1);
-  const mesh = billboard(tex, FW * SPX, FH * SPX);
-  const root = new THREE.Group(); root.add(mesh); root.userData.char = 'hero';
+  const M = textures(), root = new THREE.Group(), body = new THREE.Group(); root.add(body); root.userData.char = 'hero';
+  // 다리 (엉덩이 피벗 y=.74)
+  const leg = sx => { const hip = new THREE.Group(); hip.position.set(sx * .085, .74, 0); body.add(hip);
+    hip.add(box(.15, .26, .17, M.shorts, 0, -.12, 0));                          // 반바지
+    const knee = new THREE.Group(); knee.position.set(0, -.3, 0); hip.add(knee);
+    knee.add(box(.105, .34, .115, M.skin, 0, -.17, 0)); knee.add(box(.12, .07, .19, M.shoe, 0, -.37, .03)); return { hip, knee }; };
+  const LR = leg(-1), LL = leg(1);
+  // 상체 (허리 피벗)
+  const waist = new THREE.Group(); waist.position.set(0, .74, 0); body.add(waist);
+  const torso = box(.36, .46, .21, M.shirt, 0, .23, 0); waist.add(torso);
+  waist.add(box(.37, .06, .22, M.shorts, 0, .02, 0));                             // 허리띠 자리
+  // 스카프: 목 둘레 + 뒤로 날리는 꼬리
+  waist.add(box(.3, .07, .25, M.scarf, 0, .47, 0));
+  const tail = new THREE.Group(); tail.position.set(-.08, .46, -.12); waist.add(tail);
+  tail.add(box(.07, .2, .04, M.scarf, 0, -.1, -.02)); tail.add(box(.06, .12, .035, M.scarfD, .03, -.24, -.05));
+  // 머리 (목 피벗)
+  const neck = new THREE.Group(); neck.position.set(0, .5, 0); waist.add(neck);
+  neck.add(box(.1, .06, .1, M.skin, 0, .02, 0));
+  const headM = [M.skinD, M.skinD, M.hair, M.skin, M.face, M.hair];             // +x -x +y -y +z(얼굴) -z(뒤통수)
+  const head = new THREE.Mesh(new THREE.BoxGeometry(.3, .3, .28), headM); head.position.set(0, .2, 0); head.castShadow = true; neck.add(head);
+  neck.add(box(.32, .12, .3, M.hair, 0, .32, -.01)); neck.add(box(.31, .2, .08, M.hair, 0, .23, -.12));   // 머리카락
+  // 밀짚모자
+  const hat = new THREE.Group(); hat.position.set(0, .38, 0); hat.rotation.x = -.08; neck.add(hat);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(.36, .37, .03, 14), M.hat); brim.castShadow = true; hat.add(brim);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(.16, .18, .14, 12), M.hat); crown.position.y = .08; crown.castShadow = true; hat.add(crown);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(.185, .185, .04, 12), M.band); band.position.y = .03; hat.add(band);
+  // 팔 (어깨 피벗)
+  const arm = sx => { const sh = new THREE.Group(); sh.position.set(sx * .225, .41, 0); waist.add(sh);
+    sh.add(box(.11, .2, .12, M.shirt, 0, -.09, 0));                              // 걷은 소매
+    const el = new THREE.Group(); el.position.set(0, -.2, 0); sh.add(el);
+    el.add(box(.085, .22, .09, M.skin, 0, -.11, 0)); const hand = box(.09, .08, .1, M.skin, 0, -.25, 0); el.add(hand); return { sh, el, hand }; };
+  const AR = arm(-1), AL = arm(1);   // 오른팔(-x 쪽)이 던지는 팔
   const sh = blob(.42, .55); sh.position.y = .015; root.add(sh);
-  return {
-    root, mesh,
-    frame(name) { tex.offset.x = names.indexOf(name) / n; },
-    face(cam) { root.rotation.y = Math.atan2(cam.position.x - root.position.x, cam.position.z - root.position.z); },
-    hand() {   // the throwing hand in the 'throw' frame, in world space
-      const v = new THREE.Vector3((32 - FW / 2) * SPX, (FH - 12) * SPX, .05);
-      v.applyAxisAngle(new THREE.Vector3(0, 1, 0), root.rotation.y); return v.add(root.position);
+
+  const cur = { sR: [0, 0], sL: [0, 0], eR: 0, eL: 0, hR: 0, hL: 0, kR: 0, kL: 0, tw: 0, lean: 0, bob: 0 };
+  let target = POSES.idle0, name = 'idle0', ph = 0, blinkT = 0;
+  const api = {
+    root, mesh: body, walk: 0, heading: 0,
+    frame(n) { name = n; target = POSES[n] || POSES.idle0; head.material[4] = target.blink ? M.faceB : M.face; },
+    face(cam) { api.heading = Math.atan2(cam.position.x - root.position.x, cam.position.z - root.position.z); root.rotation.y = api.heading; },
+    // 방향(라디안, +z가 정면)으로 부드럽게 돌며 관절을 목표 포즈로 옮긴다
+    update(dt, heading, t = 0) {
+      if (heading !== undefined) { let d = heading - api.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); api.heading += d * Math.min(1, dt * 8); root.rotation.y = api.heading; }
+      const k = Math.min(1, dt * (name === 'throw' || name === 'wind' ? 22 : 10)), g = (v, d = 0) => v ?? d;
+      const w = api.walk > .3 && !(name === 'wind' || name === 'throw' || name === 'follow') ? Math.min(1, api.walk / 2) : 0;
+      ph += dt * (6 + api.walk * 2.2); const s = Math.sin(ph) * w;
+      const T = { sR: [g(target.sR?.[0]) + s * .8, g(target.sR?.[1], -.05)], sL: [g(target.sL?.[0]) - s * .8, g(target.sL?.[1], .05)], eR: g(target.eR, -.12) - w * .3, eL: g(target.eL, -.12) - w * .3,
+        hR: g(target.hR) - s * .75, hL: g(target.hL) + s * .75, kR: g(target.kR) + Math.max(0, Math.sin(ph)) * .9 * w, kL: g(target.kL) + Math.max(0, -Math.sin(ph)) * .9 * w,
+        tw: g(target.tw) + s * .12, lean: g(target.lean) + w * .1, bob: g(target.bob) + Math.abs(Math.cos(ph)) * .03 * w + Math.sin(t * 2.2) * .006 };
+      for (const key of ['eR', 'eL', 'hR', 'hL', 'kR', 'kL', 'tw', 'lean', 'bob']) cur[key] += (T[key] - cur[key]) * k;
+      for (const key of ['sR', 'sL']) { cur[key][0] += (T[key][0] - cur[key][0]) * k; cur[key][1] += (T[key][1] - cur[key][1]) * k; }
+      AR.sh.rotation.set(-cur.sR[0], 0, cur.sR[1]); AL.sh.rotation.set(-cur.sL[0], 0, cur.sL[1]); AR.el.rotation.x = cur.eR; AL.el.rotation.x = cur.eL;
+      LR.hip.rotation.x = -cur.hR; LL.hip.rotation.x = -cur.hL; LR.knee.rotation.x = cur.kR; LL.knee.rotation.x = cur.kL;
+      waist.rotation.set(cur.lean, cur.tw, 0); body.position.y = cur.bob; neck.rotation.y = -cur.tw * .6;
+      tail.rotation.set(-.3 - Math.sin(t * 7) * .15 - w * .3, 0, Math.sin(t * 5) * .1);
+      blinkT -= dt; if (name !== 'blink' && blinkT < 0) { head.material[4] = blinkT > -.12 ? M.faceB : M.face; if (blinkT < -.12) blinkT = 2.5 + (Math.sin(t * 13.7) * .5 + .5) * 2.5; }
     },
+    hand() { const v = new THREE.Vector3(); root.updateMatrixWorld(true); return AR.hand.getWorldPosition(v); },
+    // 실루엣(연출용): 모든 부품을 한 가지 어두운 색으로
+    tint(col) { const m = new THREE.MeshStandardMaterial({ color: col, roughness: 1, emissive: col }); body.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(() => m) : m; }); head.material = [m, m, m, m, m, m]; M.face = M.faceB = m; },
   };
+  api.update(0, 0, 0);
+  return api;
 }
