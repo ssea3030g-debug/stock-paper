@@ -70,6 +70,8 @@ export function groundAt(x, z) {
 }
 
 let M = null;
+export const getMats = () => mats();
+export const groundMats = new Set();   // per-island terrain materials, so the season can tint them
 function mats() {
   if (M) return M;
   const trunkP = new PX(8, 16), TR = ramp(['#2a1a10', '#46301c', '#64482a', '#806040'], .3);
@@ -199,7 +201,7 @@ export function buildIsle(I) {
   const geo = new THREE.PlaneGeometry(ext * 2, ext * 2, N, N).rotateX(-Math.PI / 2), p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i)));
   geo.computeVertexNormals();
-  const gt = paint(I, ext), ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .22, roughness: 1 })); ground.receiveShadow = true; ground.castShadow = true; g.add(ground);
+  const gt = paint(I, ext), ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .22, roughness: 1 })); groundMats.add(ground.material); window.__atmosAdopt?.(ground.material); ground.receiveShadow = true; ground.castShadow = true; g.add(ground);
   const solids = [], gather = [];
   // spot finder: tries random points matching a height / slope band
   const spot = (k, hMin, hMax, sMax, rMax = 1.05) => { for (let tries = 0; tries < 14; tries++) { const a = R(k * 7 + tries) * 6.283, d = Math.sqrt(R(k * 7 + tries + 900)) * I.R * rMax, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);

@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { PX, ramp, hex, h2, fbm, texOf, rock, cobbles, woodPlanks, glow, billboard } from './px.js';
 import { mat, mesh, box, crate, barrel } from './kit.js';
-import { sky, sea, particles, beamCard, flick } from './fx.js';
+import { sky, sea, stars, particles, beamCard, flick } from './fx.js';
 import { makeCastaway } from './castaway.js';
-import { isleAt, buildIsle, prof, groundAt, TYPE_LABEL } from './isle.js';
+import { isleAt, buildIsle, prof, groundAt, TYPE_LABEL, getMats, groundMats } from './isle.js';
+import { createAtmos } from './atmos.js';
 import { createIntro } from './intro.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -38,7 +39,8 @@ scene.fog = new THREE.FogExp2('#3b2f5e', .011);
 const SK = sky({ top: '#0f0c26', mid: '#3a2c62', hor: '#c9746a', moonDir: new THREE.Vector3(.5, .22, -1), moonCol: '#ffd0e0', moonI: .55 }); scene.add(SK.mesh);
 const key = new THREE.DirectionalLight('#a99be0', 1.0); key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 3; Object.assign(key.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 90 }); key.shadow.bias = -.0008; key.shadow.normalBias = .03;
-scene.add(key, key.target, new THREE.HemisphereLight('#6a5aa0', '#120c20', 1.1));
+const hemi = new THREE.HemisphereLight('#6a5aa0', '#120c20', 1.1);
+scene.add(key, key.target, hemi);
 const front = new THREE.DirectionalLight('#e8b8d0', .7); scene.add(front, front.target);   // 노을빛 앞쪽 보조광: 카메라 쪽 면(섬의 앞면)이 검게 죽지 않게
 // final pass: bloom (high quality only) + tone mapping and sRGB for every material, the sea and sky shaders included
 composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })); composer.addPass(new RenderPass(scene, camera));
@@ -46,6 +48,8 @@ bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .7, .82); composer
 resize();
 const SEA = sea(700, { ppm: 10, deep: '#0d0a26', shallow: '#2b2554', crest: '#8a78b8', foam: '#cfc6ee' }); scene.add(SEA.mesh);
 SEA.u.rh.value.set(1.55, 1.55);
+const starsM = stars(500, 3); starsM.material.uniforms.k.value = 0; scene.add(starsM);
+const ATM = createAtmos({ scene, SK, key, hemi, front, SEA, bloom, renderer, stars: starsM, mats: getMats(), grounds: groundMats, camera }); window.__ATM = ATM; window.__atmosAdopt = m => ATM.adopt(m);
 
 // —— The raft ——
 const raft = new THREE.Group(); raft.rotation.order = 'YXZ'; scene.add(raft);
@@ -206,7 +210,7 @@ function stream(now) {
   // nearest first
   buildQ.sort((a, b) => { const [ax, az] = a.split(':').map(Number), [bx, bz] = b.split(':').map(Number); return Math.hypot(ax - ccx, az - ccz) - Math.hypot(bx - ccx, bz - ccz); });
   for (let i = buildQ.length - 1; i >= 0; i--) if (!want.has(buildQ[i])) buildQ.splice(i, 1);
-  for (const [k, c] of chunks) if (!want.has(k)) { scene.remove(c.g); c.g.traverse(o => { if (o.geometry && !Object.values(proto).some(p => p.geometry === o.geometry)) o.geometry.dispose(); if (o.material && o.material.map && o.isMesh && o.material.userData.own) o.material.map.dispose(); }); chunks.delete(k); }
+  for (const [k, c] of chunks) if (!want.has(k)) { scene.remove(c.g); c.g.traverse(o => { if (o.geometry && !Object.values(proto).some(p => p.geometry === o.geometry)) o.geometry.dispose(); if (o.material) groundMats.delete(o.material); if (o.material && o.material.map && o.isMesh && o.material.userData.own) o.material.map.dispose(); }); chunks.delete(k); }
   refreshLists();
 }
 
@@ -350,6 +354,9 @@ $('mute').addEventListener('click', () => { muted = !muted; $('mute').textConten
 const QN = ['가볍게', '고화질', '최고'];
 $('qual').addEventListener('click', () => { Q = (Q + 2) % 3; HQ = Q > 0; $('qual').textContent = QN[Q]; key.castShadow = HQ; try { localStorage.setItem('drift-q', ['low', 'high', 'ultra'][Q]); } catch (e) {} resize(); });
 $('qual').textContent = QN[Q]; key.castShadow = HQ;
+let clkTxt = '';
+$('clk').addEventListener('click', () => { if (started) ATM.nextTime(); });
+$('ssn').addEventListener('click', () => { if (started) ATM.nextSeason(); });
 const beginGame = () => { started = true; sfx.start(); resize(); };
 $('start').addEventListener('click', () => {
   $('start').classList.add('gone');
@@ -454,6 +461,7 @@ stream(true);
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; clock += dt; const t = clock;
   if (INTRO && INTRO.active && INTRO.tick(dt)) { requestAnimationFrame(frame); return; }
+  if (started) { ATM.update(dt); const lb = ATM.label(); if (lb !== clkTxt) { clkTxt = lb; $('ssn').textContent = ATM.seasonLabel(); $('clk').textContent = ATM.timeLabel(); } }
   fpsN++; fpsT += dt; if (fpsT > .5) { $('fps').textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; }
 
   // steering: the raft eases toward the stick, with drag and a slow turn
@@ -536,11 +544,12 @@ function frame(now) {
     const fv = Math.max(22, Math.min(95, 70 / VIEW.zoom)); if (Math.abs(camera.fov - fv) > .05) { camera.fov = fv; camera.updateProjectionMatrix(); } }
   hero.mesh.visible = !VIEW.fp;
   SK.mesh.position.copy(camera.position);
-  key.position.set(CT.x - 25, 30, CT.z - 30); key.target.position.set(CT.x, 0, CT.z);
+  { const d = key.userData.dir; if (d) key.position.set(CT.x + d.x * 45, Math.max(d.y * 45, 16), CT.z + d.z * 45); else key.position.set(CT.x - 25, 30, CT.z - 30); } key.target.position.set(CT.x, 0, CT.z);
   { const fx2 = Math.sin(YAW.a), fz2 = Math.cos(YAW.a); front.position.set(CT.x + fx2 * 30 + fz2 * 12, 18, CT.z + fz2 * 30 - fx2 * 12); front.target.position.set(CT.x, 0, CT.z); }
 
   // sea follows (its pattern is in world space, so it never repeats or slides)
   SEA.mesh.position.set(Math.round(CT.x), 0, Math.round(CT.z));
+  starsM.position.copy(camera.position); starsM.material.uniforms.t.value = t;
   SEA.u.t.value = t; SEA.u.camPos.value.copy(camera.position); SEA.u.fogColor.value.copy(scene.fog.color); SEA.u.fogDensity.value = scene.fog.density;
   { const rr = raftRect(); _v.set(rr.cx, 0, rr.cz).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.hd); SEA.u.rp.value.set(S.x + _v.x, 0, S.z + _v.z); } SEA.u.ra.value = S.hd;
   if (sp > .3) SEA.u.vd.value.set(S.vx / sp, S.vz / sp); SEA.u.spd.value = Math.min(1, Math.max(0, (sp - 2.5) / 6));
