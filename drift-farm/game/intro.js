@@ -41,7 +41,7 @@ export function createIntro(ctx) {
     // ── 여명호: Sculta로 모델링한 일곱 조각 (ship_data.js). 창문 무늬만 게임 쪽에서 입힌다 ──
     // 패널 질감(중성 회색, 이음선·디더) — 모델 색을 곱해 쓴다. 거주 고리에만 작은 창 불빛.
     const panel = (win) => { const p = new PX(48, 48), em = new PX(48, 48), PR = ramp(['#6a6e7c', '#8a8e9c', '#a8acb8', '#c4c8d2', '#dfe2ea'], .3);
-      p.fill((x, y) => { const cx = Math.floor(x / 24), cy = Math.floor(y / 24), tone = .62 + (h2(cx, cy, 21) - .5) * .12 + (fbm(x * .08, y * .08, 4, 2) - .5) * .1;   // 큰 판금 패널, 은은한 색조 차이
+      p.fill((x, y) => { const cx = Math.floor(x / 24), cy = Math.floor(y / 24), tone = .5 + (h2(cx, cy, 21) - .5) * .12 + (fbm(x * .08, y * .08, 4, 2) - .5) * .1;   // 큰 판금 패널, 은은한 색조 차이
         let v = tone; if (x % 24 === 0 || y % 24 === 0) v -= .16; else if (x % 24 === 1 || y % 24 === 1) v += .05; return PR(v, x, y); });
       if (win) for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { const k = h2(c, r, 11); if (k < .3) continue; const x = c * 8 + 3, y = r * 12 + 5, col = k > .85 ? '#fff0c0' : '#ffbe60'; p.rect(x, y, 2, 2, hex(col)); em.rect(x, y, 2, 2, hex(col)); }
       return win ? mat(p.done(), { rough: .7, em: em.done(), emCol: '#ffffff', emI: 1.2 }) : mat(p.done(), { rough: .7 }); };
@@ -49,7 +49,7 @@ export function createIntro(ctx) {
     const PM = { hull: panel(false), hab: panel(true) };
     // 금속 선체: 환경 반사 + 가장자리 푸른 림 라이트(행성빛)
     const shipMat = m => { m.metalness = .3; m.roughness = .5; m.envMap = shipEnv; m.envMapIntensity = .3;
-      m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(.28, .42, .8) * .35 * pow(1. - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.), 3.);'); }; return m; }; PM.hull.userData.tile = 14; PM.hab.userData.tile = 9;
+      m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(.38, 1., clamp(normalize(vNormal).y * .6 + .5, 0., 1.));').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(.28, .42, .8) * .35 * pow(1. - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.), 3.);'); }; return m; }; PM.hull.userData.tile = 14; PM.hab.userData.tile = 9;
     PM.solar = mat((() => { const p = new PX(16, 16); p.fill((x, y) => x % 8 === 0 || y % 4 === 0 ? hex('#8a90b0') : hex((x + y) % 5 ? '#1a2a6a' : '#2a3e8a')); return p.done(); })(), { rough: .3 }); PM.solar.metalness = .4; PM.solar.userData.tile = 4;
     const LAMP = { lamp: new THREE.MeshBasicMaterial({ color: '#ffe8b8' }), red: new THREE.MeshBasicMaterial({ color: '#ff4a3a' }), green: new THREE.MeshBasicMaterial({ color: '#5aff7a' }) };
     I.lamps = LAMP;
@@ -64,6 +64,20 @@ export function createIntro(ctx) {
       for (const [o, kind] of list) {
         const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); let me;
         if (kind === 'hull' || kind === 'dark' || kind === 'hab') { const mm = shipMat(PM[kind === 'hab' ? 'hab' : 'hull'].clone()); mm.color.copy(o.material.color); if (kind === 'dark') mm.color.multiplyScalar(.75); me = mesh(geo, mm, { cast: true, recv: true }); }
+        else if (kind === 'glass' || (kind === 'glow' && i === 3)) {   // 중앙 구: 유리 외피 + 플라즈마 핵 + 자기 가둠 코일 (핵융합로)
+          geo.computeBoundingSphere(); const bs = geo.boundingSphere, fu = I.fusion || (I.fusion = { mats: [], rings: [] });
+          if (kind === 'glass') { const gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+              vertexShader: 'varying vec3 vN, vV; void main(){ vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+              fragmentShader: 'varying vec3 vN, vV; void main(){ float f = pow(1. - abs(dot(vN, vV)), 2.6); gl_FragColor = vec4(vec3(.25, .6, 1.) * (.05 + f * .9), 1.); }' });
+            me = new THREE.Mesh(geo, gm); me.renderOrder = 2; }
+          else { const pm = new THREE.ShaderMaterial({ uniforms: { t: { value: 0 } }, side: THREE.FrontSide,
+              vertexShader: 'varying vec3 vN, vV, vP; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+              fragmentShader: 'varying vec3 vN, vV, vP; uniform float t; float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); } float n(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(h(i), h(i+vec3(1,0,0)), f.x), mix(h(i+vec3(0,1,0)), h(i+vec3(1,1,0)), f.x), f.y), mix(mix(h(i+vec3(0,0,1)), h(i+vec3(1,0,1)), f.x), mix(h(i+vec3(0,1,1)), h(i+vec3(1,1,1)), f.x), f.y), f.z); }'
+                + ' void main(){ vec3 p = vP * .14; float a = n(p * 2. + vec3(t * .9, 0., t * .5)) * .55 + n(p * 5. - vec3(0., t * 1.4, 0.)) * .3 + n(p * 11. + t) * .15; float e = 1. - abs(dot(vN, vV)); vec3 c = mix(vec3(1., .35, .08), vec3(1., .85, .5), a); c = mix(c, vec3(1., 1., 1.), pow(a, 3.) * .3); c += vec3(.5, .7, 1.) * pow(e, 3.) * .35; gl_FragColor = vec4(c * .7, 1.); }' });
+            me = new THREE.Mesh(geo, pm); fu.mats.push(pm);
+            for (const [ax, rr, col] of [[0, 1.45, '#9ae8ff'], [1, 1.6, '#ffd890'], [2, 1.75, '#9ae8ff']]) { const rg = new THREE.Mesh(new THREE.TorusGeometry(bs.radius * rr, bs.radius * .05, 8, 64), new THREE.MeshBasicMaterial({ color: col }));
+              rg.position.copy(bs.center); rg.userData.ax = ax; rg.userData.cx = cx; rg.position.x -= cx; fu.rings.push(rg); g.add(rg); } }
+          if (kind === 'glass') geo.translate(0, 0, 0); }
         else if (kind === 'glow') me = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#8ae8ff' }));
         else if (LAMP[kind]) me = new THREE.Mesh(geo, LAMP[kind]);
         else if (kind === 'solar') { const mm = shipMat(PM.solar.clone()); mm.roughness = .25; me = mesh(geo, mm, { cast: true, recv: true }); }
@@ -283,6 +297,7 @@ export function createIntro(ctx) {
   I.tick = function (dt) {
     let t; if (I.freeze != null) t = I.freeze; else if (AC) t = AC.currentTime - t0; else { fallbackT += dt; t = fallbackT; }
     I.t = t; if (t >= DUR) { finish(); return false; }
+    if (I.fusion) { for (const m of I.fusion.mats) m.uniforms.t.value = t; I.fusion.rings.forEach((r, k) => { const a = t * (.6 + k * .25); r.rotation.set(r.userData.ax === 0 ? a : 1.1 + k, r.userData.ax === 1 ? a : k * .6, r.userData.ax === 2 ? a : 0); }); }
     if (I.lamps) { const b = Math.sin(t * 5) > .2 ? 1 : .15, g2 = Math.sin(t * 3 + 1) > -.2 ? 1 : .2; I.lamps.red.color.setRGB(1 * b, .29 * b, .23 * b); I.lamps.green.color.setRGB(.35 * g2, 1 * g2, .48 * g2); }
     const id = shotAt(t), u = t - E[id][0]; setShot(id);
     // 연출용 DOM

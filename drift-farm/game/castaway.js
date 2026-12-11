@@ -76,7 +76,7 @@ export function makeCastaway() {
   const arm = sx => { const sh = new THREE.Group(); sh.position.set(sx * .2, .4, 0); waist.add(sh);
     sh.add(box(.15, .26, .15, M.shirt, 0, -.09, 0));                              // 걷은 소매
     const el = new THREE.Group(); el.position.set(0, -.2, 0); sh.add(el);
-    el.add(cap(.056, .13, M.skin, 0, -.1, 0)); el.add(box(.15, .09, .15, M.shirt, 0, -.01, 0, .04)); const hand = new THREE.Mesh(new THREE.SphereGeometry(.058, 12, 10), M.skin); hand.position.set(0, -.25, 0); hand.castShadow = true; el.add(hand); return { sh, el, hand }; };
+    el.add(cap(.054, .17, M.skin, 0, -.12, 0)); el.add(box(.15, .09, .15, M.shirt, 0, -.01, 0, .04)); const hand = new THREE.Mesh(new THREE.SphereGeometry(.066, 16, 12), M.skin); hand.position.set(0, -.235, 0.005); hand.scale.set(1, 1.15, .95); hand.castShadow = true; el.add(hand); return { sh, el, hand }; };
   const AR = arm(-1), AL = arm(1);   // 오른팔(-x 쪽)이 던지는 팔
   body.traverse(o => { if (o.isMesh && o.castShadow) { const ol = new THREE.Mesh(o.geometry, OUTLINE); ol.userData.outline = true; o.add(ol); } });
   const sh = blob(.42, .55); sh.position.y = .015; root.add(sh);
