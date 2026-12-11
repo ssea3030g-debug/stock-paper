@@ -51,7 +51,7 @@ export function makeCastaway() {
   const leg = sx => { const hip = new THREE.Group(); hip.position.set(sx * .085, .74, 0); body.add(hip);
     hip.add(box(.16, .32, .18, M.shorts, 0, -.15, 0));                          // 반바지
     const knee = new THREE.Group(); knee.position.set(0, -.3, 0); hip.add(knee);
-    knee.add(cap(.058, .3, M.skin, 0, -.15, 0)); knee.add(box(.13, .08, .2, M.shoe, 0, -.37, .035, .035)); return { hip, knee }; };
+    knee.add(cap(.064, .3, M.skin, 0, -.15, 0)); knee.add(box(.15, .09, .15, M.shoe, 0, -.35, 0, .04)); knee.add(box(.14, .09, .23, M.shoe, 0, -.385, .045, .04)); return { hip, knee }; };
   const LR = leg(-1), LL = leg(1);
   // 상체 (허리 피벗)
   const waist = new THREE.Group(); waist.position.set(0, .74, 0); body.add(waist);
@@ -74,9 +74,9 @@ export function makeCastaway() {
   const band = new THREE.Mesh(new THREE.CylinderGeometry(.185, .185, .04, 20), M.band); band.position.y = .03; hat.add(band);
   // 팔 (어깨 피벗)
   const arm = sx => { const sh = new THREE.Group(); sh.position.set(sx * .2, .4, 0); waist.add(sh);
-    sh.add(box(.14, .24, .14, M.shirt, 0, -.09, 0));                              // 걷은 소매
+    sh.add(box(.15, .26, .15, M.shirt, 0, -.09, 0));                              // 걷은 소매
     const el = new THREE.Group(); el.position.set(0, -.2, 0); sh.add(el);
-    el.add(cap(.046, .13, M.skin, 0, -.11, 0)); const hand = new THREE.Mesh(new THREE.SphereGeometry(.058, 12, 10), M.skin); hand.position.set(0, -.25, 0); hand.castShadow = true; el.add(hand); return { sh, el, hand }; };
+    el.add(cap(.056, .13, M.skin, 0, -.1, 0)); el.add(box(.15, .09, .15, M.shirt, 0, -.01, 0, .04)); const hand = new THREE.Mesh(new THREE.SphereGeometry(.058, 12, 10), M.skin); hand.position.set(0, -.25, 0); hand.castShadow = true; el.add(hand); return { sh, el, hand }; };
   const AR = arm(-1), AL = arm(1);   // 오른팔(-x 쪽)이 던지는 팔
   body.traverse(o => { if (o.isMesh && o.castShadow) { const ol = new THREE.Mesh(o.geometry, OUTLINE); ol.userData.outline = true; o.add(ol); } });
   const sh = blob(.42, .55); sh.position.y = .015; root.add(sh);
