@@ -51,7 +51,8 @@ export function makeCastaway() {
   const leg = sx => { const hip = new THREE.Group(); hip.position.set(sx * .085, .74, 0); body.add(hip);
     hip.add(box(.16, .32, .18, M.shorts, 0, -.15, 0));                          // 반바지
     const knee = new THREE.Group(); knee.position.set(0, -.3, 0); hip.add(knee);
-    knee.add(cap(.064, .3, M.skin, 0, -.15, 0)); knee.add(box(.15, .09, .15, M.shoe, 0, -.35, 0, .04)); knee.add(box(.14, .09, .23, M.shoe, 0, -.385, .045, .04)); return { hip, knee }; };
+    knee.add(cap(.064, .3, M.skin, 0, -.15, 0)); knee.add(box(.15, .09, .15, M.shoe, 0, -.35, 0, .04)); knee.add(box(.14, .09, .23, M.shoe, 0, -.385, .045, .04));
+    const lng = cap(.076, .3, M.shorts, 0, -.15, 0); lng.visible = false; knee.add(lng); return { hip, knee, lng }; };   // lng: 긴바지 정강이 부분
   const LR = leg(-1), LL = leg(1);
   // 상체 (허리 피벗)
   const waist = new THREE.Group(); waist.position.set(0, .74, 0); body.add(waist);
@@ -76,15 +77,22 @@ export function makeCastaway() {
   const arm = sx => { const sh = new THREE.Group(); sh.position.set(sx * .2, .4, 0); waist.add(sh);
     sh.add(box(.15, .26, .15, M.shirt, 0, -.09, 0));                              // 걷은 소매
     const el = new THREE.Group(); el.position.set(0, -.2, 0); sh.add(el);
-    el.add(cap(.054, .17, M.skin, 0, -.12, 0)); el.add(box(.15, .09, .15, M.shirt, 0, -.01, 0, .04)); const hand = new THREE.Mesh(new THREE.SphereGeometry(.066, 16, 12), M.skin); hand.position.set(0, -.235, 0.005); hand.scale.set(1, 1.15, .95); hand.castShadow = true; el.add(hand); return { sh, el, hand }; };
+    el.add(cap(.054, .17, M.skin, 0, -.12, 0)); const cuff = box(.15, .09, .15, M.shirt, 0, -.01, 0, .04); el.add(cuff); const lng = cap(.068, .17, M.shirt, 0, -.12, 0); lng.visible = false; el.add(lng); const hand = new THREE.Mesh(new THREE.SphereGeometry(.066, 16, 12), M.skin); hand.position.set(0, -.235, 0.005); hand.scale.set(1, 1.15, .95); hand.castShadow = true; el.add(hand); return { sh, el, hand, cuff, lng }; };
   const AR = arm(-1), AL = arm(1);   // 오른팔(-x 쪽)이 던지는 팔
+  // 옷 바꾸기 준비: 기본은 반팔·반바지. 소매/바지 길이와 색만 바꾼다(나중에 옷 종류·무늬를 늘릴 자리).
+  const outfit = { top: { sleeve: 'short', color: '#ffffff' }, bottom: { length: 'short', color: C.shorts } };
+  const setOutfit = o => { if (o?.top) Object.assign(outfit.top, o.top); if (o?.bottom) Object.assign(outfit.bottom, o.bottom);
+    const ls = outfit.top.sleeve === 'long', lp = outfit.bottom.length === 'long';
+    for (const a of [AR, AL]) { a.lng.visible = ls; a.cuff.visible = !ls; }
+    for (const l of [LR, LL]) l.lng.visible = lp;
+    M.shirt.color.set(outfit.top.color); M.shorts.color.set(outfit.bottom.color); };
   body.traverse(o => { if (o.isMesh && o.castShadow) { const ol = new THREE.Mesh(o.geometry, OUTLINE); ol.userData.outline = true; o.add(ol); } });
   const sh = blob(.42, .55); sh.position.y = .015; root.add(sh);
 
   const cur = { sR: [0, 0], sL: [0, 0], eR: 0, eL: 0, hR: 0, hL: 0, kR: 0, kL: 0, tw: 0, lean: 0, bob: 0 };
   let target = POSES.idle0, name = 'idle0', ph = 0, blinkT = 0;
   const api = {
-    root, mesh: body, walk: 0, heading: 0,
+    root, mesh: body, walk: 0, heading: 0, outfit, setOutfit,
     frame(n) { name = n; target = POSES[n] || POSES.idle0; head.material[4] = target.blink ? M.faceB : M.face; },
     face(cam) { api.heading = Math.atan2(cam.position.x - root.position.x, cam.position.z - root.position.z); root.rotation.y = api.heading; },
     // 방향(라디안, +z가 정면)으로 부드럽게 돌며 관절을 목표 포즈로 옮긴다
