@@ -12,6 +12,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t;
 const seg = (t, a, b) => clamp((t - a) / (b - a)), ss = t => { t = clamp(t); return t * t * (3 - 2 * t); };
@@ -40,13 +41,18 @@ export function createIntro(ctx) {
     // ── 여명호: Sculta로 모델링한 일곱 조각 (ship_data.js). 창문 무늬만 게임 쪽에서 입힌다 ──
     // 패널 질감(중성 회색, 이음선·디더) — 모델 색을 곱해 쓴다. 거주 고리에만 작은 창 불빛.
     const panel = (win) => { const p = new PX(48, 48), em = new PX(48, 48), PR = ramp(['#6a6e7c', '#8a8e9c', '#a8acb8', '#c4c8d2', '#dfe2ea'], .3);
-      p.fill((x, y) => { const cell = (Math.floor(x / 12) * 7 + Math.floor(y / 12) * 13) % 5; let v = .45 + cell * .06 + (fbm(x * .3, y * .3, 4, 2) - .5) * .25; if (x % 12 === 0 || y % 12 === 0) v = .12; else if (x % 12 === 1 || y % 12 === 1) v += .18; return PR(v, x, y); });
-      for (let k = 0; k < 10; k++) { const x = h2(k, 1, 9) * 44 | 0, y = h2(k, 2, 9) * 44 | 0; p.rect(x + 2, y + 2, 3, 2, hex('#3a3e4c')); }
-      if (win) for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { const k = h2(c, r, 11); if (k < .45) continue; const x = c * 8 + 3, y = r * 12 + 5, col = k > .85 ? '#fff0c0' : '#ffbe60'; p.rect(x, y, 2, 2, hex(col)); em.rect(x, y, 2, 2, hex(col)); }
+      p.fill((x, y) => { const cx = Math.floor(x / 24), cy = Math.floor(y / 24), tone = .5 + (h2(cx, cy, 21) - .5) * .12 + (fbm(x * .08, y * .08, 4, 2) - .5) * .1;   // 큰 판금 패널, 은은한 색조 차이
+        let v = tone; if (x % 24 === 0 || y % 24 === 0) v -= .16; else if (x % 24 === 1 || y % 24 === 1) v += .05; return PR(v, x, y); });
+      if (win) for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { const k = h2(c, r, 11); if (k < .3) continue; const x = c * 8 + 3, y = r * 12 + 5, col = k > .85 ? '#fff0c0' : '#ffbe60'; p.rect(x, y, 2, 2, hex(col)); em.rect(x, y, 2, 2, hex(col)); }
       return win ? mat(p.done(), { rough: .7, em: em.done(), emCol: '#ffffff', emI: 1.2 }) : mat(p.done(), { rough: .7 }); };
-    const PM = { hull: panel(false), hab: panel(true) }; PM.hull.userData.tile = 14; PM.hab.userData.tile = 9;
+    const pm = new THREE.PMREMGenerator(renderer), shipEnv = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose();
+    const PM = { hull: panel(false), hab: panel(true) };
+    // 금속 선체: 환경 반사 + 가장자리 푸른 림 라이트(행성빛)
+    const shipMat = m => { m.metalness = .3; m.roughness = .5; m.envMap = shipEnv; m.envMapIntensity = .3;
+      m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(.38, 1., clamp(normalize(vNormal).y * .6 + .5, 0., 1.));').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(.28, .42, .8) * .35 * pow(1. - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.), 3.);'); }; return m; }; PM.hull.userData.tile = 14; PM.hab.userData.tile = 9;
     PM.solar = mat((() => { const p = new PX(16, 16); p.fill((x, y) => x % 8 === 0 || y % 4 === 0 ? hex('#8a90b0') : hex((x + y) % 5 ? '#1a2a6a' : '#2a3e8a')); return p.done(); })(), { rough: .3 }); PM.solar.metalness = .4; PM.solar.userData.tile = 4;
     const LAMP = { lamp: new THREE.MeshBasicMaterial({ color: '#ffe8b8' }), red: new THREE.MeshBasicMaterial({ color: '#ff4a3a' }), green: new THREE.MeshBasicMaterial({ color: '#5aff7a' }) };
+    I.lamps = LAMP;
     const bin = atob(SHIP_B64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
     const gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf.buffer, '', res, rej));
     const ship = new THREE.Group(), mods = [], items = [[], [], [], [], [], [], []];
@@ -57,17 +63,33 @@ export function createIntro(ctx) {
       const g = new THREE.Group(); tmp.makeEmpty(); for (const [o] of list) tmp.expandByObject(o); const cx = (tmp.min.x + tmp.max.x) / 2; g.position.x = cx; ship.add(g); mods.push(g);
       for (const [o, kind] of list) {
         const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); let me;
-        if (kind === 'hull' || kind === 'dark' || kind === 'hab') { const mm = PM[kind === 'hab' ? 'hab' : 'hull'].clone(); mm.color.copy(o.material.color); if (kind === 'dark') mm.color.multiplyScalar(.75); me = mesh(geo, mm, { cast: false, recv: false }); }
+        if (kind === 'hull' || kind === 'dark' || kind === 'hab') { const mm = shipMat(PM[kind === 'hab' ? 'hab' : 'hull'].clone()); mm.color.copy(o.material.color); if (kind === 'dark') mm.color.multiplyScalar(.75); me = mesh(geo, mm, { cast: true, recv: true }); }
+        else if (kind === 'glass' || (kind === 'glow' && i === 3)) {   // 중앙 구: 유리 외피 + 플라즈마 핵 + 자기 가둠 코일 (핵융합로)
+          geo.computeBoundingSphere(); const bs = geo.boundingSphere, fu = I.fusion || (I.fusion = { mats: [], rings: [] });
+          if (kind === 'glass') { const gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+              vertexShader: 'varying vec3 vN, vV; void main(){ vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+              fragmentShader: 'varying vec3 vN, vV; void main(){ float f = pow(1. - abs(dot(vN, vV)), 2.6); gl_FragColor = vec4(vec3(.25, .6, 1.) * (.05 + f * .9), 1.); }' });
+            me = new THREE.Mesh(geo, gm); me.renderOrder = 2; }
+          else { const pm = new THREE.ShaderMaterial({ uniforms: { t: { value: 0 } }, side: THREE.FrontSide,
+              vertexShader: 'varying vec3 vN, vV, vP; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+              fragmentShader: 'varying vec3 vN, vV, vP; uniform float t; float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); } float n(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(h(i), h(i+vec3(1,0,0)), f.x), mix(h(i+vec3(0,1,0)), h(i+vec3(1,1,0)), f.x), f.y), mix(mix(h(i+vec3(0,0,1)), h(i+vec3(1,0,1)), f.x), mix(h(i+vec3(0,1,1)), h(i+vec3(1,1,1)), f.x), f.y), f.z); }'
+                + ' void main(){ vec3 p = vP * .14; float a = n(p * 2. + vec3(t * .9, 0., t * .5)) * .55 + n(p * 5. - vec3(0., t * 1.4, 0.)) * .3 + n(p * 11. + t) * .15; float e = 1. - abs(dot(vN, vV)); vec3 c = mix(vec3(1., .35, .08), vec3(1., .85, .5), a); c = mix(c, vec3(1., 1., 1.), pow(a, 3.) * .3); c += vec3(.5, .7, 1.) * pow(e, 3.) * .35; gl_FragColor = vec4(c * .7, 1.); }' });
+            me = new THREE.Mesh(geo, pm); fu.mats.push(pm);
+            for (const [ax, rr, col] of [[0, 1.45, '#9ae8ff'], [1, 1.6, '#ffd890'], [2, 1.75, '#9ae8ff']]) { const rg = new THREE.Mesh(new THREE.TorusGeometry(bs.radius * rr, bs.radius * .05, 8, 64), new THREE.MeshBasicMaterial({ color: col }));
+              rg.position.copy(bs.center); rg.userData.ax = ax; rg.userData.cx = cx; rg.position.x -= cx; fu.rings.push(rg); g.add(rg); } }
+          if (kind === 'glass') geo.translate(0, 0, 0); }
         else if (kind === 'glow') me = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#8ae8ff' }));
         else if (LAMP[kind]) me = new THREE.Mesh(geo, LAMP[kind]);
-        else if (kind === 'solar') { const mm = PM.solar.clone(); me = mesh(geo, mm, { cast: false, recv: false }); }
+        else if (kind === 'solar') { const mm = shipMat(PM.solar.clone()); mm.roughness = .25; me = mesh(geo, mm, { cast: true, recv: true }); }
         else { const mm = o.material.clone(); mm.flatShading = true; mm.needsUpdate = true; me = new THREE.Mesh(geo.index ? geo.toNonIndexed() : geo, mm); me.geometry.computeVertexNormals(); }
         me.geometry.translate(-cx, 0, 0); g.add(me);
       }
     });
     I.ship = ship; I.mods = mods; sc.add(ship);
-    const lightRig = (g, k = 1) => { const d = new THREE.DirectionalLight('#fff2e0', 1.7 * k); d.position.set(-500, 260, 420); const d2 = new THREE.DirectionalLight('#6a7ad8', .45 * k); d2.position.set(400, -120, -300); g.add(d, d2, new THREE.HemisphereLight('#3a4a88', '#0a0a18', .22 * k)); };
-    const spaceG = new THREE.Group(); sc.add(spaceG); lightRig(spaceG); spaceG.add(ship);
+    const lightRig = (g, k = 1, shadow = false) => { const d = new THREE.DirectionalLight('#fff2e0', 2.6 * k); d.position.set(-420, 420, 160);
+      if (shadow) { d.castShadow = true; d.shadow.mapSize.set(2048, 2048); Object.assign(d.shadow.camera, { left: -420, right: 420, top: 200, bottom: -200, near: 100, far: 1400 }); d.shadow.bias = -.0004; d.shadow.normalBias = .6; }
+      const d2 = new THREE.DirectionalLight('#6a7ad8', .3 * k); d2.position.set(300, -80, 500); g.add(d, d2, new THREE.HemisphereLight('#3a4a88', '#0a0a18', .07 * k)); };
+    const spaceG = new THREE.Group(); sc.add(spaceG); lightRig(spaceG, 1, true); spaceG.add(ship);
 
     // ── 행성들 ──
     const planetTex = (cols, o = {}) => { const p = new PX(128, 64), R2 = ramp(cols, .3); p.fill((x, y) => { const b = o.bands ? Math.sin(y / 64 * o.bands + fbm(x * .05, y * .1, 7, 2) * 2) * .5 + .5 : fbm(x * .08, y * .16, o.seed || 1, 4); let v = b; if (o.clouds && fbm(x * .1 + 5, y * .2, 9, 3) > .56) v = .95; return R2(v, x, y); }); return texOf(p.done()); };
@@ -275,6 +297,8 @@ export function createIntro(ctx) {
   I.tick = function (dt) {
     let t; if (I.freeze != null) t = I.freeze; else if (AC) t = AC.currentTime - t0; else { fallbackT += dt; t = fallbackT; }
     I.t = t; if (t >= DUR) { finish(); return false; }
+    if (I.fusion) { for (const m of I.fusion.mats) m.uniforms.t.value = t; I.fusion.rings.forEach((r, k) => { const a = t * (.6 + k * .25); r.rotation.set(r.userData.ax === 0 ? a : 1.1 + k, r.userData.ax === 1 ? a : k * .6, r.userData.ax === 2 ? a : 0); }); }
+    if (I.lamps) { const b = Math.sin(t * 5) > .2 ? 1 : .15, g2 = Math.sin(t * 3 + 1) > -.2 ? 1 : .2; I.lamps.red.color.setRGB(1 * b, .29 * b, .23 * b); I.lamps.green.color.setRGB(.35 * g2, 1 * g2, .48 * g2); }
     const id = shotAt(t), u = t - E[id][0]; setShot(id);
     // 연출용 DOM
     const lg = logEl(); lg.style.opacity = id === 'log' ? 1 : 0; if (id === 'log') lg.querySelector('.lines').innerHTML = LOG.map(([t1, s]) => `<div>${s.slice(0, Math.max(0, Math.floor((t - t1) * 16)))}</div>`).join('') + (Math.floor(t * 2) % 2 ? '<i></i>' : '');
