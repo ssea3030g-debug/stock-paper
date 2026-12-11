@@ -12,6 +12,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t;
 const seg = (t, a, b) => clamp((t - a) / (b - a)), ss = t => { t = clamp(t); return t * t * (3 - 2 * t); };
@@ -42,11 +43,20 @@ export function createIntro(ctx) {
     const panel = (win) => { const p = new PX(48, 48), em = new PX(48, 48), PR = ramp(['#6a6e7c', '#8a8e9c', '#a8acb8', '#c4c8d2', '#dfe2ea'], .3);
       p.fill((x, y) => { const cell = (Math.floor(x / 12) * 7 + Math.floor(y / 12) * 13) % 5; let v = .45 + cell * .06 + (fbm(x * .3, y * .3, 4, 2) - .5) * .25; if (x % 12 === 0 || y % 12 === 0) v = .12; else if (x % 12 === 1 || y % 12 === 1) v += .18; return PR(v, x, y); });
       for (let k = 0; k < 10; k++) { const x = h2(k, 1, 9) * 44 | 0, y = h2(k, 2, 9) * 44 | 0; p.rect(x + 2, y + 2, 3, 2, hex('#3a3e4c')); }
-      if (win) for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { const k = h2(c, r, 11); if (k < .45) continue; const x = c * 8 + 3, y = r * 12 + 5, col = k > .85 ? '#fff0c0' : '#ffbe60'; p.rect(x, y, 2, 2, hex(col)); em.rect(x, y, 2, 2, hex(col)); }
+      for (let cy = 0; cy < 4; cy++) for (let cx = 0; cx < 4; cx++) { const ox = cx * 12, oy = cy * 12;   // 판금 패널
+        for (const [rx, ry] of [[3, 3], [9, 3], [3, 9], [9, 9]]) { p.set(ox + rx, oy + ry, hex('#e4e8f2')); p.set(ox + rx + 1, oy + ry + 1, hex('#3a3e4c')); }   // 리벳
+        if (h2(cx, cy, 22) > .55) p.rect(ox + 4, oy + 5 + (h2(cx, cy, 23) * 3 | 0), 5, 1, hex('#2a2e3c')); }                                               // 긁힌 자국
+      for (let k = 0; k < 6; k++) { const x = h2(k, 5, 24) * 46 | 0, y0 = h2(k, 6, 24) * 20 | 0; for (let y = y0; y < y0 + 10 + (h2(k, 7, 24) * 14 | 0) && y < 48; y++) if ((x + y) % 5) p.set(x, y, hex(y % 3 ? '#2a2c38' : '#3a3c48')); }   // 아래로 흐른 그을음
+      if (win) for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { const k = h2(c, r, 11); if (k < .3) continue; const x = c * 8 + 3, y = r * 12 + 5, col = k > .85 ? '#fff0c0' : '#ffbe60'; p.rect(x, y, 2, 2, hex(col)); em.rect(x, y, 2, 2, hex(col)); }
       return win ? mat(p.done(), { rough: .7, em: em.done(), emCol: '#ffffff', emI: 1.2 }) : mat(p.done(), { rough: .7 }); };
-    const PM = { hull: panel(false), hab: panel(true) }; PM.hull.userData.tile = 14; PM.hab.userData.tile = 9;
+    const pm = new THREE.PMREMGenerator(renderer), shipEnv = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose();
+    const PM = { hull: panel(false), hab: panel(true) };
+    // 금속 선체: 환경 반사 + 가장자리 푸른 림 라이트(행성빛)
+    const shipMat = m => { m.metalness = .55; m.roughness = .42; m.envMap = shipEnv; m.envMapIntensity = .75;
+      m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(.28, .42, .8) * .35 * pow(1. - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.), 3.);'); }; return m; }; PM.hull.userData.tile = 14; PM.hab.userData.tile = 9;
     PM.solar = mat((() => { const p = new PX(16, 16); p.fill((x, y) => x % 8 === 0 || y % 4 === 0 ? hex('#8a90b0') : hex((x + y) % 5 ? '#1a2a6a' : '#2a3e8a')); return p.done(); })(), { rough: .3 }); PM.solar.metalness = .4; PM.solar.userData.tile = 4;
     const LAMP = { lamp: new THREE.MeshBasicMaterial({ color: '#ffe8b8' }), red: new THREE.MeshBasicMaterial({ color: '#ff4a3a' }), green: new THREE.MeshBasicMaterial({ color: '#5aff7a' }) };
+    I.lamps = LAMP;
     const bin = atob(SHIP_B64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
     const gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf.buffer, '', res, rej));
     const ship = new THREE.Group(), mods = [], items = [[], [], [], [], [], [], []];
@@ -57,10 +67,10 @@ export function createIntro(ctx) {
       const g = new THREE.Group(); tmp.makeEmpty(); for (const [o] of list) tmp.expandByObject(o); const cx = (tmp.min.x + tmp.max.x) / 2; g.position.x = cx; ship.add(g); mods.push(g);
       for (const [o, kind] of list) {
         const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); let me;
-        if (kind === 'hull' || kind === 'dark' || kind === 'hab') { const mm = PM[kind === 'hab' ? 'hab' : 'hull'].clone(); mm.color.copy(o.material.color); if (kind === 'dark') mm.color.multiplyScalar(.75); me = mesh(geo, mm, { cast: false, recv: false }); }
+        if (kind === 'hull' || kind === 'dark' || kind === 'hab') { const mm = shipMat(PM[kind === 'hab' ? 'hab' : 'hull'].clone()); mm.color.copy(o.material.color); if (kind === 'dark') mm.color.multiplyScalar(.75); me = mesh(geo, mm, { cast: false, recv: false }); }
         else if (kind === 'glow') me = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#8ae8ff' }));
         else if (LAMP[kind]) me = new THREE.Mesh(geo, LAMP[kind]);
-        else if (kind === 'solar') { const mm = PM.solar.clone(); me = mesh(geo, mm, { cast: false, recv: false }); }
+        else if (kind === 'solar') { const mm = shipMat(PM.solar.clone()); mm.roughness = .25; me = mesh(geo, mm, { cast: false, recv: false }); }
         else { const mm = o.material.clone(); mm.flatShading = true; mm.needsUpdate = true; me = new THREE.Mesh(geo.index ? geo.toNonIndexed() : geo, mm); me.geometry.computeVertexNormals(); }
         me.geometry.translate(-cx, 0, 0); g.add(me);
       }
@@ -275,6 +285,7 @@ export function createIntro(ctx) {
   I.tick = function (dt) {
     let t; if (I.freeze != null) t = I.freeze; else if (AC) t = AC.currentTime - t0; else { fallbackT += dt; t = fallbackT; }
     I.t = t; if (t >= DUR) { finish(); return false; }
+    if (I.lamps) { const b = Math.sin(t * 5) > .2 ? 1 : .15, g2 = Math.sin(t * 3 + 1) > -.2 ? 1 : .2; I.lamps.red.color.setRGB(1 * b, .29 * b, .23 * b); I.lamps.green.color.setRGB(.35 * g2, 1 * g2, .48 * g2); }
     const id = shotAt(t), u = t - E[id][0]; setShot(id);
     // 연출용 DOM
     const lg = logEl(); lg.style.opacity = id === 'log' ? 1 : 0; if (id === 'log') lg.querySelector('.lines').innerHTML = LOG.map(([t1, s]) => `<div>${s.slice(0, Math.max(0, Math.floor((t - t1) * 16)))}</div>`).join('') + (Math.floor(t * 2) % 2 ? '<i></i>' : '');

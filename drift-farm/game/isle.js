@@ -108,15 +108,15 @@ function mats() {
     frond: (() => { const t = texOf(frondP.done()); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .25, alphaTest: .5, side: THREE.DoubleSide }); })(),
     tuft: (() => { const t = texOf(tuftP.done()); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .25, alphaTest: .5, side: THREE.DoubleSide }); })(),
     fiber: new THREE.MeshLambertMaterial({ map: texOf(fibP.done()), alphaTest: .5, side: THREE.DoubleSide }),
-    leafA: new THREE.MeshStandardMaterial({ color: '#3f8048', roughness: 1, flatShading: true, emissive: '#16301e' }),
-    leafB: new THREE.MeshStandardMaterial({ color: '#2e6440', roughness: 1, flatShading: true, emissive: '#10261a' }),
-    leafC: new THREE.MeshStandardMaterial({ color: '#5c9a4e', roughness: 1, flatShading: true, emissive: '#1e3a1e' }),
+    leafA: new THREE.MeshStandardMaterial({ color: '#3f8048', roughness: 1, flatShading: false, emissive: '#16301e' }),
+    leafB: new THREE.MeshStandardMaterial({ color: '#2e6440', roughness: 1, flatShading: false, emissive: '#10261a' }),
+    leafC: new THREE.MeshStandardMaterial({ color: '#5c9a4e', roughness: 1, flatShading: false, emissive: '#1e3a1e' }),
     boulder: new THREE.MeshStandardMaterial({ color: '#867aa0', roughness: 1, flatShading: true, emissive: '#1e1830' }),
     cliffA: new THREE.MeshStandardMaterial({ color: '#a89cb8', roughness: 1, flatShading: true, emissive: '#221a34' }),
     cliffB: new THREE.MeshStandardMaterial({ color: '#7e7490', roughness: 1, flatShading: true, emissive: '#18122a' }),
-    leafHi: new THREE.MeshStandardMaterial({ color: '#86be60', roughness: 1, flatShading: true, emissive: '#2a4220' }),
-    pineA: new THREE.MeshStandardMaterial({ color: '#2a6a5a', roughness: 1, flatShading: true, emissive: '#0e2a24' }),
-    pineB: new THREE.MeshStandardMaterial({ color: '#3a8468', roughness: 1, flatShading: true, emissive: '#12302a' }),
+    leafHi: new THREE.MeshStandardMaterial({ color: '#86be60', roughness: 1, flatShading: false, emissive: '#2a4220' }),
+    pineA: new THREE.MeshStandardMaterial({ color: '#2a6a5a', roughness: 1, flatShading: false, emissive: '#0e2a24' }),
+    pineB: new THREE.MeshStandardMaterial({ color: '#3a8468', roughness: 1, flatShading: false, emissive: '#12302a' }),
     flower: (() => { const p = new PX(8, 8); const cols = ['#ff8ab0', '#ffe070', '#f4f0ff', '#b48aff', '#ff9a5a']; for (let k = 0; k < 5; k++) { const x = (k * 3 + 1) % 7, y = (k * 5 + 2) % 6, c = hex(cols[k]); p.set(x, y, c); p.set(x + 1, y, c); p.set(x, y + 1, c); p.set(x, y + 2, hex('#3a7a3a')); p.set(x, y + 3, hex('#3a7a3a')); } const t = texOf(p.done()); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .35, alphaTest: .5, side: THREE.DoubleSide }); })(),
     pebble: new THREE.MeshStandardMaterial({ color: '#8a8494', roughness: 1, flatShading: true }),
     coco: new THREE.MeshStandardMaterial({ color: '#4a3418', roughness: .8 }),
@@ -148,7 +148,7 @@ function withUV(g) { g.setAttribute('uv', new THREE.BufferAttribute(new Float32A
 
 // Painted ground: one pixel texture per island from height, slope and noise
 function paint(I, ext) {
-  const T = Math.max(128, Math.min(384, Math.round(ext * 2 * 9))), mpp = ext * 2 / T, Hg = new Float32Array((T + 2) * (T + 2));
+  const T = Math.max(128, Math.min(448, Math.round(ext * 2 * 12))), mpp = ext * 2 / T, Hg = new Float32Array((T + 2) * (T + 2));
   for (let y = -1; y <= T; y++) for (let x = -1; x <= T; x++) Hg[(y + 1) * (T + 2) + x + 1] = heightAt(I, -ext + (x + .5) * mpp, -ext + (y + .5) * mpp);
   const hg = (x, y) => Hg[(y + 1) * (T + 2) + x + 1];
   const SAND = ramp(['#7a5a5a', '#9e7868', '#c09a7c', '#dcb894', '#f0d4a8'], .3), WET = ramp(['#4a3a52', '#5e4a5e', '#74606a'], .3);
@@ -173,7 +173,7 @@ function paint(I, ext) {
     const blade = h2(x, y, 23) > .82 ? .16 : h2(x, y, 24) > .9 ? -.14 : 0, patch = fbm(lx * .9, lz * .9, 21, 2) > .62 ? .1 : 0;
     return GRASS(.42 + (n - .5) * .55 + shade - s * .12 + blade + patch + (h2(x >> 1, y >> 1, 5) > .85 ? .12 : 0), x, y);
   });
-  return texOf(P.done());
+  const gtex = texOf(P.done(), { mip: true }); gtex.magFilter = THREE.LinearFilter; gtex.minFilter = THREE.LinearMipmapLinearFilter; gtex.anisotropy = 8; return gtex;
 }
 
 function palm(R, s) {
