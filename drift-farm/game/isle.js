@@ -3,7 +3,7 @@
 // broadleaf trees, bushes, grass tufts, boulders, sea stacks, driftwood and things to gather; lighthouses get a brick tower
 // with weathering, an iron gallery, a glazed lantern room with a lens, a verdigris dome, a keeper's cottage, a wall and a pier.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PX, ramp, hex, h2, fbm, texOf, cobbles, glow } from './px.js';
 import { worldUV, mat, house } from './kit.js';
 import { beamCard } from './fx.js';
@@ -14,7 +14,7 @@ const NAME_A = ['갈매기', '달빛', '소라', '바람', '고래', '산호', '
 const NAME_B = ['섬', '섬', '섬', '곶', '암초', '언덕'];
 const TYPE = {
   atoll: { H: .5, bw: .55, cs: .3 }, meadow: { H: 1.8, bw: .24, cs: .28 },
-  forest: { H: 2.6, bw: .2, cs: .18 }, rocky: { H: 3.1, bw: .2, cs: .09 },
+  forest: { H: 2.6, bw: .2, cs: .25 }, rocky: { H: 3.1, bw: .2, cs: .22 },
 };
 export const TYPE_LABEL = { atoll: '모래톱', meadow: '풀밭섬', forest: '숲섬', rocky: '바위섬' };
 const cache = new Map();
@@ -48,7 +48,10 @@ export function heightAt(I, lx, lz, raw) {
   let h;
   if (d >= 1) h = -(d - 1) * I.R * .3;
   else { const t = 1 - d, beach = Math.min(1, t / I.bw) * .5, rise = ss((t - I.bw * .7) / I.cs), pk = Math.exp(-((lx - I.hx) ** 2 + (lz - I.hz) ** 2) / (I.R * I.R * .16));
-    h = beach + rise * I.H * (.4 + .6 * n + .55 * pk); }
+    const band = Math.min(1, rise * (1 - rise) * 4), rg = 1 - Math.abs(2 * fbm(lx * .16 + I.cz * 5.7, lz * .16 + I.cx * 3.3, 7, 3) - 1);
+    h = beach + rise * I.H * (.4 + .6 * n + .55 * pk + .35 * (rg - .5));
+    if (!raw) { h += (fbm(lx * 1.1 + 9, lz * 1.1, 13, 4) - .5) * 2.8 * band * Math.min(1, I.H / 2);       // craggy wall
+      const tq = h * 1.7, fl = Math.floor(tq); h += ((fl + ss(tq - fl)) / 1.7 - h) * band * .8 * Math.min(1, I.H / 1.5); } }   // ledges
   h += (n - .5) * .16 * Math.max(0, Math.min(1, 1.25 - d));
   if (I.trail && !raw) { const tq = trailQ(I, lx, lz); if (tq.d < 3) { const T = I.trail, u = Math.max(0, Math.min(1, tq.s / T.L)), tg = .3 + (T.eh - .3) * u, wp = 1 - ss((tq.d - 1.0) / 1.5); h += (tg - h) * wp; } }
   if (I.lp && !raw) { const q = Math.hypot(lx - I.lp.x, lz - I.lp.z), w = 1 - ss((q - 5.2) / 2.2); h += (I.lp.h + .05 - h) * w;
@@ -118,6 +121,8 @@ function mats() {
     pineA: new THREE.MeshStandardMaterial({ color: '#2a6a5a', roughness: 1, flatShading: false, emissive: '#0e2a24' }),
     pineB: new THREE.MeshStandardMaterial({ color: '#3a8468', roughness: 1, flatShading: false, emissive: '#12302a' }),
     flower: (() => { const p = new PX(8, 8); const cols = ['#ff8ab0', '#ffe070', '#f4f0ff', '#b48aff', '#ff9a5a']; for (let k = 0; k < 5; k++) { const x = (k * 3 + 1) % 7, y = (k * 5 + 2) % 6, c = hex(cols[k]); p.set(x, y, c); p.set(x + 1, y, c); p.set(x, y + 1, c); p.set(x, y + 2, hex('#3a7a3a')); p.set(x, y + 3, hex('#3a7a3a')); } const t = texOf(p.done()); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .35, alphaTest: .5, side: THREE.DoubleSide }); })(),
+    foliage: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: '#0a1410' }),
+    rockV: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: '#100c1c' }),
     pebble: new THREE.MeshStandardMaterial({ color: '#8a8494', roughness: 1, flatShading: true }),
     coco: new THREE.MeshStandardMaterial({ color: '#4a3418', roughness: .8 }),
     drift: new THREE.MeshStandardMaterial({ color: '#8a7a66', roughness: 1 }),
@@ -127,6 +132,7 @@ function mats() {
     glass: new THREE.MeshStandardMaterial({ map: texOf(glassP.done()), emissiveMap: texOf(glassE.done()), emissive: new THREE.Color('#ffffff'), emissiveIntensity: 1.5, roughness: .3 }),
     lens: new THREE.MeshBasicMaterial({ color: '#fff4d0' }),
   };
+  M.foliage.userData.smooth = M.rockV.userData.smooth = true;
   return M;
 }
 
@@ -134,15 +140,36 @@ function mats() {
 class Batch {
   constructor() { this.m = new Map(); }
   add(geo, material, x = 0, y = 0, z = 0, ry = 0, s = 1) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    const smooth = material.userData.smooth, g = smooth ? geo.clone() : geo.index ? geo.toNonIndexed() : geo.clone();
     g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(s, s, s)));
-    let out; if (material.userData.tile) out = worldUV(g, material.userData.tile); else { g.computeVertexNormals(); out = g.attributes.uv ? g : withUV(g); }
+    let out; if (material.userData.tile) out = worldUV(g, material.userData.tile); else { if (!smooth) g.computeVertexNormals(); out = g.attributes.uv ? g : withUV(g); }
     if (!this.m.has(material)) this.m.set(material, []); this.m.get(material).push(out);
   }
   build(group, shadow = true) {
-    for (const [material, list] of this.m) { const geo = mergeGeometries(list.map(g => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }));
+    for (const [material, list] of this.m) { const geo = mergeGeometries(list.map(g => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k); return g; }));
       const me = new THREE.Mesh(geo, material); me.castShadow = shadow; me.receiveShadow = true; group.add(me); list.forEach(g => g.dispose()); }
   }
+}
+
+// Soft, lumpy shapes with baked light and shade in the vertex colours (no pasted-on look): leaf clumps and rock masses
+const blobCache = new Map(), clamp01 = v => Math.max(0, Math.min(1, v));
+const n3 = (x, y, z, f, s) => (fbm(x * f + s, y * f + z * f * .6, s, 3) + fbm(z * f - s, y * f + x * f * .5, s + 9, 3)) * .5;
+function blob(kind, v, o = {}) {
+  const key = kind + v + (o.sy || '') + (o.det || ''); if (blobCache.has(key)) return blobCache.get(key);
+  let g = new THREE.IcosahedronGeometry(1, o.det ?? (kind === 'rock' ? 3 : 2)); g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
+  const p = g.attributes.position, n = p.count, col = new Float32Array(n * 3), sd = v * 13.7 + 3, sy = o.sy ?? 1, sx = o.sx ?? 1;
+  const base = kind === 'rock' ? [[.50, .44, .58], [.62, .56, .70], [.40, .36, .50]] : [[.26, .62, .30], [.38, .78, .34], [.18, .50, .30]], top = kind === 'rock' ? [.42, .62, .30] : [.62, .80, .30];
+  const U = [], N = [];
+  for (let i = 0; i < n; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = n3(x, y, z, kind === 'rock' ? 1.7 : 2.1, sd), d = kind === 'rock' ? 1 + (1 - Math.abs(2 * q - 1) - .55) * .55 : 1 + (q - .5) * .75;
+    U.push([x, y, z]); N.push(q); p.setXYZ(i, x * d * sx, y * d * sy, z * d * (o.sz ?? sx)); }
+  g.computeVertexNormals(); const nm = g.attributes.normal;
+  for (let i = 0; i < n; i++) { const [x, y, z] = U[i], ny = nm.getY(i), q = N[i], pick = base[Math.floor(clamp01(q * 1.2 + .1) * 2.99)];
+    let k, c = pick;
+    if (kind === 'rock') { const strata = Math.sin(p.getY(i) * 7 + q * 4) > .72 ? .72 : 1, moss = clamp01((ny - .55) * 2.4) * (q > .38 ? 1 : .4);
+      k = (.42 + .75 * clamp01(ny * .5 + .5)) * strata * (.78 + .5 * q) * (.55 + .45 * clamp01(y * .5 + .75)); c = pick.map((v2, j) => v2 * (1 - moss) + top[j] * moss * .9); }
+    else k = (.4 + .95 * clamp01(ny * .55 + .5)) * (.5 + .5 * clamp01(y * .6 + .62)) * (.8 + .4 * q);
+    col[i * 3] = c[0] * k; col[i * 3 + 1] = c[1] * k; col[i * 3 + 2] = c[2] * k; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); blobCache.set(key, g); return g;
 }
 function withUV(g) { g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; }
 
@@ -150,7 +177,7 @@ function withUV(g) { g.setAttribute('uv', new THREE.BufferAttribute(new Float32A
 function paint(I, ext) {
   const T = Math.max(128, Math.min(448, Math.round(ext * 2 * 12))), mpp = ext * 2 / T, Hg = new Float32Array((T + 2) * (T + 2));
   for (let y = -1; y <= T; y++) for (let x = -1; x <= T; x++) Hg[(y + 1) * (T + 2) + x + 1] = heightAt(I, -ext + (x + .5) * mpp, -ext + (y + .5) * mpp);
-  const hg = (x, y) => Hg[(y + 1) * (T + 2) + x + 1];
+  const hg = (x, y) => Hg[(y + 1) * (T + 2) + x + 1], hc = (x, y) => hg(Math.max(-1, Math.min(T, x)), Math.max(-1, Math.min(T, y)));
   const SAND = ramp(['#7a5a5a', '#9e7868', '#c09a7c', '#dcb894', '#f0d4a8'], .3), WET = ramp(['#4a3a52', '#5e4a5e', '#74606a'], .3);
   const GRASS = ramp(['#1e3a34', '#28503c', '#346a44', '#46844c', '#62a052', '#8cba62'], .3), ROCK = ramp(['#3a3050', '#4c4064', '#605278', '#76688e', '#8e80a4', '#aa9cbc'], .3);
   const DIRT = ramp(['#4a3430', '#64483a', '#7e5e46', '#987654'], .3), UNDER = ramp(['#2a2650', '#34306a', '#3e3a7a'], .3);
@@ -160,10 +187,10 @@ function paint(I, ext) {
   const P = new PX(T, T);
   P.fill((x, y) => {
     const h = hg(x, y), gx = (hg(x + 1, y) - hg(x - 1, y)) / (2 * mpp), gz = (hg(x, y + 1) - hg(x, y - 1)) / (2 * mpp), s = Math.hypot(gx, gz);
-    const lx = -ext + (x + .5) * mpp, lz = -ext + (y + .5) * mpp, n = fbm(lx * .35, lz * .35, 9, 3), r = h2(x, y, I.cx * 31 + I.cz), shade = (-gx - gz) * .12;
+    const lx = -ext + (x + .5) * mpp, lz = -ext + (y + .5) * mpp, n = fbm(lx * .35, lz * .35, 9, 3), r = h2(x, y, I.cx * 31 + I.cz), shade = (-gx - gz) * .12, ao = Math.max(-.3, Math.min(.3, (h - (hc(x - 4, y) + hc(x + 4, y) + hc(x, y - 4) + hc(x, y + 4)) / 4) * 1.1));
     if (h < -.08) return UNDER(.5 + (n - .5) * .5, x, y);
     if (h < .1 + (r - .5) * .04) return WET(.5 + (n - .5) * .6 + shade, x, y);
-    if (s > 1.05 + (n - .5) * .3) { const strata = Math.sin(h * 6.5 + n * 3) > .75 ? -.18 : 0; return ROCK(.42 + (n - .5) * .5 + strata + shade * 1.5 - (s > 2 ? .08 : 0), x, y); }
+    if (s > 1.05 + (n - .5) * .3) { const strata = Math.sin(h * 7 + n * 3) > .55 ? -.3 : 0; return ROCK(.46 + (n - .5) * .5 + strata + shade * 2.2 + ao * 1.3 - (s > 2 ? .08 : 0), x, y); }
     if (I.trail && h > .12 && trailQ(I, lx, lz).d < .6 + (n - .5) * .3) return DIRT(.52 + (r - .5) * .5, x, y);
     if (path) { const [ax, az, bx, bz] = path, vx = bx - ax, vz = bz - az, u = Math.max(0, Math.min(1, ((lx - ax) * vx + (lz - az) * vz) / (vx * vx + vz * vz))), dd = Math.hypot(lx - ax - vx * u, lz - az - vz * u);
       if (dd < .55 + (n - .5) * .3 && h > .12) return DIRT(.5 + (r - .5) * .5, x, y); }
@@ -171,7 +198,7 @@ function paint(I, ext) {
     if (fbm(lx * .18 + 40, lz * .18, 10, 2) > .68) return DIRT(.45 + (n - .5) * .5 + shade, x, y);
     if (r > .993) return hex(['#e88aa8', '#ecd474', '#f0ece0'][Math.floor(h2(x, y, 3) * 3)]);
     const blade = h2(x, y, 23) > .82 ? .16 : h2(x, y, 24) > .9 ? -.14 : 0, patch = fbm(lx * .9, lz * .9, 21, 2) > .62 ? .1 : 0;
-    return GRASS(.42 + (n - .5) * .55 + shade - s * .12 + blade + patch + (h2(x >> 1, y >> 1, 5) > .85 ? .12 : 0), x, y);
+    return GRASS(.42 + (n - .5) * .55 + shade * 1.6 + ao * 1.0 - s * .12 + blade + patch + (h2(x >> 1, y >> 1, 5) > .85 ? .12 : 0), x, y);
   });
   const gtex = texOf(P.done(), { mip: true }); gtex.magFilter = THREE.LinearFilter; gtex.minFilter = THREE.LinearMipmapLinearFilter; gtex.anisotropy = 8; return gtex;
 }
@@ -219,13 +246,12 @@ export function buildIsle(I) {
     for (let b = 0; b < 2; b++) { const a = R(445 + i * 3 + b) * 6.283; B.add(new THREE.CylinderGeometry(.04 * sc, .07 * sc, .9 * sc, 5).translate(0, .45 * sc, 0).rotateZ(.7).rotateY(a), MM.bark, s.x, s.h + th * .7, s.z); }
     for (let k = 0; k < 7; k++) { const cr = (.55 + R(440 + i * 9 + k) * .45) * sc * (k ? .85 : 1.1), a = k * 2.2 + R(460 + i), off = k ? (.5 + R(465 + i + k) * .35) * sc : 0;
       const y = s.h + th + (k ? -.1 + R(470 + i + k) * .55 : .35) * sc, x = s.x + Math.cos(a) * off, z = s.z + Math.sin(a) * off;
-      B.add(new THREE.IcosahedronGeometry(cr, 1), [MM.leafA, MM.leafB, MM.leafC][(i + k) % 3], x, y, z, R(475 + k) * 6);
-      if (k < 4) B.add(new THREE.IcosahedronGeometry(cr * .55, 1), MM.leafHi, x - .12 * sc, y + cr * .55, z + .12 * sc); }   // 위쪽 밝은 잎(햇빛 받는 면)
+      B.add(blob('leaf', (i + k) % 6, { sy: .82 }), MM.foliage, x, y, z, R(475 + k) * 6, cr * 1.15);
+    }   // 위쪽 밝은 잎(햇빛 받는 면)
     solids.push({ x: s.x, z: s.z, r: .3 }); }
   // bushes
   const nb = T === 'atoll' ? cnt(6, 10) : cnt(18, 30);
-  for (let i = 0; i < nb; i++) { const s = spot(600 + i, .4, 9, 1.1); if (!s) continue; const sc = .3 + R(620 + i) * .35, bg = new THREE.IcosahedronGeometry(sc, 0); bg.scale(1.3, .75, 1.3);
-    B.add(bg, i % 2 ? MM.leafA : MM.leafB, s.x, s.h + sc * .35, s.z, R(630 + i) * 6); const tg = new THREE.IcosahedronGeometry(sc * .6, 0); tg.scale(1.2, .7, 1.2); B.add(tg, MM.leafHi, s.x + sc * .2, s.h + sc * .7, s.z - sc * .1, R(640 + i) * 6); }
+  for (let i = 0; i < nb; i++) { const s = spot(600 + i, .4, 9, 1.1); if (!s) continue; const sc = .3 + R(620 + i) * .35; B.add(blob('leaf', i % 6, { sy: .62 }), MM.foliage, s.x, s.h + sc * .15, s.z, R(630 + i) * 6, sc * 1.5); }
   const fibG = new THREE.PlaneGeometry(.7, .85).translate(0, .42, 0), fibX = mergeGeometries([fibG, fibG.clone().rotateY(Math.PI / 2)]);
   for (let i = 0; i < cnt(4, 8); i++) { const s = spot(700 + i, .35, 6, .8); if (s) gather.push({ kind: 'fiber', x: s.x, z: s.z, y: s.h }); }
   // grass tufts (one instanced draw)
@@ -235,9 +261,9 @@ export function buildIsle(I) {
     if (h < (T === 'atoll' ? .7 : .5) || h > 9) continue; const sc = .7 + R(2800 + i) * .8; m4.compose(new THREE.Vector3(x, h - .03, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(3800 + i) * 3), new THREE.Vector3(sc, sc, sc)); tufts.setMatrixAt(ti++, m4); }
   tufts.count = ti; g.add(tufts);
   // cliff outcrops: rough rocks half-buried in steep slopes so the walls aren't smooth sheets
-  { let n = 0; for (let i = 0; i < 900 && n < (T === 'atoll' ? 6 : 70); i++) { const a = R(5000 + i) * 6.283, d = Math.sqrt(R(5900 + i)) * I.R * 1.02, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
-      if (h < .25) continue; const sl = Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) / .8; if (sl < 1.0) continue; if (I.lp && Math.hypot(x - I.lp.x, z - I.lp.z) < 6) continue;
-      const sc = .3 + R(6800 + i) * .55, rg = new THREE.DodecahedronGeometry(sc, 0); rg.scale(1.3, .7 + R(6900 + i) * .5, 1); B.add(rg, [MM.cliffA, MM.cliffB, MM.boulder][i % 3], x, h - sc * .25, z, R(7000 + i) * 6); n++; } }
+  { let n = 0; for (let i = 0; i < 900 && n < (T === 'atoll' ? 4 : 32); i++) { const a = R(5000 + i) * 6.283, d = Math.sqrt(R(5900 + i)) * I.R * 1.02, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
+      if (h < .25) continue; const sl = Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) / .8; if (sl < .9) continue; if (I.lp && Math.hypot(x - I.lp.x, z - I.lp.z) < 6) continue;
+      const sc = .4 + R(6800 + i) * .5; B.add(blob('rock', i % 6, { sy: .7 + R(6900 + i) * .35, sx: 1.25 }), MM.rockV, x, h - sc * .15, z, R(7000 + i) * 6, sc); n++; } }
   // flowers, pebbles on the beach, rocks in the surf (instanced)
   { const fg = new THREE.PlaneGeometry(.32, .32).translate(0, .16, 0), fx = mergeGeometries([fg, fg.clone().rotateY(Math.PI / 2)]), nf = T === 'atoll' ? 20 : T === 'rocky' ? 30 : 90;
     const fl = new THREE.InstancedMesh(fx, MM.flower, nf); let fi = 0; for (let i = 0; i < nf * 3 && fi < nf; i++) { const a = R(7300 + i) * 6.283, d = Math.sqrt(R(7400 + i)) * I.R * .9, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
@@ -248,15 +274,15 @@ export function buildIsle(I) {
       const sc = .6 + R(7900 + i) * 1.4; m4.compose(new THREE.Vector3(x, h + .02, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(R(8000 + i), R(8100 + i) * 6, 0)), new THREE.Vector3(sc, sc * .6, sc)); pb.setMatrixAt(pi++, m4); }
     pb.count = pi; g.add(pb);
     for (let i = 0; i < (T === 'atoll' ? 4 : 12); i++) { const a = R(8200 + i) * 6.283, d = I.R * prof(I, a) * (1.04 + R(8300 + i) * .14), x = Math.cos(a) * d, z = Math.sin(a) * d, sc = .3 + R(8400 + i) * .6;
-      const rg = new THREE.DodecahedronGeometry(sc, 0); rg.scale(1.2, .7, 1); B.add(rg, i % 2 ? MM.boulder : MM.cliffA, x, -.15, z, R(8500 + i) * 6); } }
+      B.add(blob('rock', i % 6, { sy: .7 }), MM.rockV, x, -.1, z, R(8500 + i) * 6, sc * .8); } }
   // boulders, sea stacks, driftwood, loose stones and branches
   const nbo = T === 'rocky' ? cnt(8, 14) : cnt(3, 7);
-  for (let i = 0; i < nbo; i++) { const s = spot(900 + i, -.4, 9, 9, 1.15); if (!s) continue; const sc = .35 + R(920 + i) * (T === 'rocky' ? .9 : .5), bg = new THREE.DodecahedronGeometry(sc, 0); bg.scale(1, .7, 1.1);
-    B.add(bg, MM.boulder, s.x, s.h + sc * .2, s.z, R(930 + i) * 6); if (sc > .5) solids.push({ x: s.x, z: s.z, r: sc * .9 }); }
+  for (let i = 0; i < nbo; i++) { const s = spot(900 + i, -.4, 9, 9, 1.15); if (!s) continue; const sc = .35 + R(920 + i) * (T === 'rocky' ? .9 : .5);
+    B.add(blob('rock', (i + 2) % 6, { sy: .72 }), MM.rockV, s.x, s.h + sc * .1, s.z, R(930 + i) * 6, sc * .85); if (sc > .5) solids.push({ x: s.x, z: s.z, r: sc * .9 }); }
   const keepClear = [I.trail && Math.atan2(I.trail.pts[0][1], I.trail.pts[0][0]), I.pier && I.pier.a].filter(v => v !== undefined && v !== false), angOff = (x, y) => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y)));
   if (T === 'rocky') for (let i = 0; i < cnt(1, 3); i++) { let a = R(950 + i) * 6.283; for (const c of keepClear) if (angOff(a, c) < .6) a = c + (a > c ? .9 : -.9); const d = I.R * prof(I, a) * (1.12 + R(960 + i) * .2), hh = 2 + R(970 + i) * 3.5, st = new THREE.CylinderGeometry(.5 + R(980 + i) * .4, .9 + R(990 + i) * .5, hh + 2, 8, 3);
     const sp = st.attributes.position; for (let j = 0; j < sp.count; j++) { const k = 1 + (h2(j, i, 77) - .5) * .35; sp.setX(j, sp.getX(j) * k); sp.setZ(j, sp.getZ(j) * k); }
-    B.add(st.translate(0, hh / 2 - 1, 0), MM.boulder, Math.cos(a) * d, 0, Math.sin(a) * d); }
+    B.add(blob('rock', i % 6, { sy: 2.1, sx: .8, det: 3 }), MM.rockV, Math.cos(a) * d, hh * .25, Math.sin(a) * d, R(995 + i) * 6, hh * .5 + .6); }
   for (let i = 0; i < 2; i++) { const s = spot(1000 + i, .1, .45, .6, 1.02); if (!s) continue; B.add(new THREE.CylinderGeometry(.09, .12, 1.4 + R(1010 + i), 6).rotateZ(Math.PI / 2), MM.drift, s.x, s.h + .08, s.z, R(1020 + i) * 6); }
   for (let i = 0; i < cnt(3, 6); i++) { const s = spot(1100 + i, .15, 6, 1.4); if (s) gather.push({ kind: 'stone', x: s.x, z: s.z, y: s.h }); }
   for (let i = 0; i < cnt(3, 6); i++) { const s = spot(1200 + i, .2, 6, .9); if (s) gather.push({ kind: 'wood', x: s.x, z: s.z, y: s.h }); }
