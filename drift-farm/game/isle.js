@@ -72,6 +72,8 @@ export function groundAt(x, z) {
   return { h: best, I: bi };
 }
 
+export const getMats = () => mats();
+export const groundMats = new Set();   // per-island terrain materials, so the season can tint them
 let M = null;
 function mats() {
   if (M) return M;
@@ -111,18 +113,18 @@ function mats() {
     frond: (() => { const t = texOf(frondP.done()); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .25, alphaTest: .5, side: THREE.DoubleSide }); })(),
     tuft: (() => { const t = texOf(tuftP.done()); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .25, alphaTest: .5, side: THREE.DoubleSide }); })(),
     fiber: new THREE.MeshLambertMaterial({ map: texOf(fibP.done()), alphaTest: .5, side: THREE.DoubleSide }),
-    leafA: new THREE.MeshStandardMaterial({ color: '#3f8048', roughness: 1, flatShading: false, emissive: '#16301e' }),
+    leafA: detail(new THREE.MeshStandardMaterial({ color: '#3f8048', vertexColors: true, roughness: 1, emissive: '#16301e' }), 'leaf'),
     leafB: new THREE.MeshStandardMaterial({ color: '#2e6440', roughness: 1, flatShading: false, emissive: '#10261a' }),
     leafC: new THREE.MeshStandardMaterial({ color: '#5c9a4e', roughness: 1, flatShading: false, emissive: '#1e3a1e' }),
     boulder: new THREE.MeshStandardMaterial({ color: '#867aa0', roughness: 1, flatShading: true, emissive: '#1e1830' }),
     cliffA: new THREE.MeshStandardMaterial({ color: '#a89cb8', roughness: 1, flatShading: true, emissive: '#221a34' }),
     cliffB: new THREE.MeshStandardMaterial({ color: '#7e7490', roughness: 1, flatShading: true, emissive: '#18122a' }),
     leafHi: new THREE.MeshStandardMaterial({ color: '#86be60', roughness: 1, flatShading: false, emissive: '#2a4220' }),
-    pineA: new THREE.MeshStandardMaterial({ color: '#2a6a5a', roughness: 1, flatShading: false, emissive: '#0e2a24' }),
-    pineB: new THREE.MeshStandardMaterial({ color: '#3a8468', roughness: 1, flatShading: false, emissive: '#12302a' }),
+    pineA: detail(new THREE.MeshStandardMaterial({ color: '#2a6a5a', roughness: 1, emissive: '#0e2a24' }), 'leaf'),
+    pineB: detail(new THREE.MeshStandardMaterial({ color: '#3a8468', roughness: 1, emissive: '#12302a' }), 'leaf'),
     flower: (() => { const p = new PX(8, 8); const cols = ['#ff8ab0', '#ffe070', '#f4f0ff', '#b48aff', '#ff9a5a']; for (let k = 0; k < 5; k++) { const x = (k * 3 + 1) % 7, y = (k * 5 + 2) % 6, c = hex(cols[k]); p.set(x, y, c); p.set(x + 1, y, c); p.set(x, y + 1, c); p.set(x, y + 2, hex('#3a7a3a')); p.set(x, y + 3, hex('#3a7a3a')); } const t = texOf(p.done()); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .35, alphaTest: .5, side: THREE.DoubleSide }); })(),
     foliage: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: '#0a1410' }),
-    rockV: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: '#100c1c' }),
+    rockV: detail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: '#0c0a10' }), 'rock'),
     pebble: new THREE.MeshStandardMaterial({ color: '#8a8494', roughness: 1, flatShading: true }),
     coco: new THREE.MeshStandardMaterial({ color: '#4a3418', roughness: .8 }),
     drift: new THREE.MeshStandardMaterial({ color: '#8a7a66', roughness: 1 }),
@@ -132,7 +134,7 @@ function mats() {
     glass: new THREE.MeshStandardMaterial({ map: texOf(glassP.done()), emissiveMap: texOf(glassE.done()), emissive: new THREE.Color('#ffffff'), emissiveIntensity: 1.5, roughness: .3 }),
     lens: new THREE.MeshBasicMaterial({ color: '#fff4d0' }),
   };
-  M.foliage.userData.smooth = M.rockV.userData.smooth = true;
+  M.leafA.userData.smooth = M.rockV.userData.smooth = M.pineA.userData.smooth = M.pineB.userData.smooth = true;
   return M;
 }
 
@@ -151,6 +153,57 @@ class Batch {
   }
 }
 
+
+// Per-pixel surface relief (shader): rock faces get fracture blocks, cracks and bedding planes that catch the light;
+// leaf masses get clumps and gaps. Works with any other onBeforeCompile hook set later (the season's snow).
+const NOISE_GLSL = `
+float h31(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float fb(vec3 p){ float a = 0., w = .5; for (int i = 0; i < 4; i++) { a += w * vn(p); p = p * 2.03 + 17.1; w *= .5; } return a; }
+float relief(vec3 p){
+#ifdef LEAFY
+  return fb(p * 3.2) * .8 + vn(p * 11.) * .25;
+#else
+  float blk = fb(vec3(p.x * 1.3, p.y * .3, p.z * 1.3));
+  float ck = 1. - abs(2. * vn(vec3(p.x * 1.9 + p.z * .4, p.y * .45, p.z * 1.9 - p.x * .3)) - 1.);
+  float bed = smoothstep(.8, .97, sin(p.y * 4.2 + blk * 5.));
+  return blk - pow(ck, 14.) * .3 - bed * .14 + fb(p * 5.) * .2;
+#endif
+}`;
+function detail(m, kind) {
+  let other = null;
+  const mine = sh => {
+    sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = (kind === 'leaf' ? '#define LEAFY\n' : '') + 'varying vec3 vWP; varying vec3 vWN;\n' + NOISE_GLSL + '\n' + sh.fragmentShader
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  vec3 wn = normalize(vWN);
+  float rk = ${kind === 'ground' ? 'smoothstep(.3, .55, 1. - wn.y) * smoothstep(.15, .5, vWP.y)' : '1.'};
+  float r0 = relief(vWP); const float E = .035;
+  vec3 gr = vec3(relief(vWP + vec3(E,0,0)) - r0, relief(vWP + vec3(0,E,0)) - r0, relief(vWP + vec3(0,0,E)) - r0) / E;
+  gr -= dot(gr, wn) * wn;
+  vec3 pn = normalize(wn - gr * ${kind === 'leaf' ? '.22' : '.3'} * rk);
+  normal = normalize(mat3(viewMatrix) * pn);
+  float cav = mix(1., ${kind === 'leaf' ? '.35 + 1.1 * smoothstep(.2, .75, r0)' : '.5 + .75 * smoothstep(.1, .7, r0)'}, rk);
+  diffuseColor.rgb *= cav;
+  ${kind === 'leaf' ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .9, .5), rk * smoothstep(.55, .85, pn.y) * smoothstep(.35, .6, fb(vWP * .9)));   // moss on ledges'}
+  ${kind === 'ground' ? 'diffuseColor.rgb *= mix(.88 + .24 * fb(vWP * 2.4), 1., rk);' : ''}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= cav;');
+    other?.(sh);
+  };
+  Object.defineProperty(m, 'onBeforeCompile', { get: () => mine, set: f => { other = f; }, configurable: true });
+  m.customProgramCacheKey = () => 'detail-' + kind;
+  return m;
+}
+
+// A pine tier: a cone whose rim droops and is ragged, so the tree reads as boughs, not a party hat
+const tierCache = new Map();
+function pineTier(v) { v %= 8; if (tierCache.has(v)) return tierCache.get(v);
+  const g = new THREE.ConeGeometry(1, 1, 24, 4), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), u = .5 - y, rag = 1 + .22 * Math.sin(a * 9 + v * 2) * u + (h2(Math.round(a * 20), v, 61) - .5) * .25 * u;
+    p.setXYZ(i, x * rag, y - u * u * .35 * (1 + .5 * Math.sin(a * 7 + v)), z * rag); }
+  g.computeVertexNormals(); g.deleteAttribute('uv'); tierCache.set(v, g); return g; }
 // Soft, lumpy shapes with baked light and shade in the vertex colours (no pasted-on look): leaf clumps and rock masses
 const blobCache = new Map(), clamp01 = v => Math.max(0, Math.min(1, v));
 const n3 = (x, y, z, f, s) => (fbm(x * f + s, y * f + z * f * .6, s, 3) + fbm(z * f - s, y * f + x * f * .5, s + 9, 3)) * .5;
@@ -158,7 +211,7 @@ function blob(kind, v, o = {}) {
   const key = kind + v + (o.sy || '') + (o.det || ''); if (blobCache.has(key)) return blobCache.get(key);
   let g = new THREE.IcosahedronGeometry(1, o.det ?? (kind === 'rock' ? 3 : 2)); g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
   const p = g.attributes.position, n = p.count, col = new Float32Array(n * 3), sd = v * 13.7 + 3, sy = o.sy ?? 1, sx = o.sx ?? 1;
-  const base = kind === 'rock' ? [[.50, .44, .58], [.62, .56, .70], [.40, .36, .50]] : [[.26, .62, .30], [.38, .78, .34], [.18, .50, .30]], top = kind === 'rock' ? [.42, .62, .30] : [.62, .80, .30];
+  const base = kind === 'rock' ? [[.46, .43, .40], [.56, .53, .49], [.38, .36, .35]] : [[1.0, 1.0, .95], [1.15, 1.12, .9], [.85, .92, .95]], top = kind === 'rock' ? [.36, .44, .26] : [1, 1, 1];
   const U = [], N = [];
   for (let i = 0; i < n; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = n3(x, y, z, kind === 'rock' ? 1.7 : 2.1, sd), d = kind === 'rock' ? 1 + (1 - Math.abs(2 * q - 1) - .55) * .55 : 1 + (q - .5) * .75;
     U.push([x, y, z]); N.push(q); p.setXYZ(i, x * d * sx, y * d * sy, z * d * (o.sz ?? sx)); }
@@ -167,7 +220,7 @@ function blob(kind, v, o = {}) {
     let k, c = pick;
     if (kind === 'rock') { const strata = Math.sin(p.getY(i) * 7 + q * 4) > .72 ? .72 : 1, moss = clamp01((ny - .55) * 2.4) * (q > .38 ? 1 : .4);
       k = (.42 + .75 * clamp01(ny * .5 + .5)) * strata * (.78 + .5 * q) * (.55 + .45 * clamp01(y * .5 + .75)); c = pick.map((v2, j) => v2 * (1 - moss) + top[j] * moss * .9); }
-    else k = (.4 + .95 * clamp01(ny * .55 + .5)) * (.5 + .5 * clamp01(y * .6 + .62)) * (.8 + .4 * q);
+    else { k = (.35 + 1.0 * clamp01(ny * .55 + .5)) * (.45 + .55 * clamp01(y * .6 + .62)) * (.8 + .4 * q); c = pick.map((v2, j) => j === 0 ? v2 * (.9 + .3 * q) : v2); }
     col[i * 3] = c[0] * k; col[i * 3 + 1] = c[1] * k; col[i * 3 + 2] = c[2] * k; }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); blobCache.set(key, g); return g;
 }
@@ -179,7 +232,7 @@ function paint(I, ext) {
   for (let y = -1; y <= T; y++) for (let x = -1; x <= T; x++) Hg[(y + 1) * (T + 2) + x + 1] = heightAt(I, -ext + (x + .5) * mpp, -ext + (y + .5) * mpp);
   const hg = (x, y) => Hg[(y + 1) * (T + 2) + x + 1], hc = (x, y) => hg(Math.max(-1, Math.min(T, x)), Math.max(-1, Math.min(T, y)));
   const SAND = ramp(['#7a5a5a', '#9e7868', '#c09a7c', '#dcb894', '#f0d4a8'], .3), WET = ramp(['#4a3a52', '#5e4a5e', '#74606a'], .3);
-  const GRASS = ramp(['#1e3a34', '#28503c', '#346a44', '#46844c', '#62a052', '#8cba62'], .3), ROCK = ramp(['#3a3050', '#4c4064', '#605278', '#76688e', '#8e80a4', '#aa9cbc'], .3);
+  const GRASS = ramp(['#1e3a34', '#28503c', '#346a44', '#46844c', '#62a052', '#8cba62'], .3), ROCK = ramp(['#2c2828', '#3e3836', '#524a44', '#686054', '#7e7666', '#9a917e'], .3);
   const DIRT = ramp(['#4a3430', '#64483a', '#7e5e46', '#987654'], .3), UNDER = ramp(['#2a2650', '#34306a', '#3e3a7a'], .3);
   const sandTop = I.type === 'atoll' ? 1.2 : .48;
   // a dirt path from the lighthouse down to the shore
@@ -221,12 +274,12 @@ function palm(R, s) {
 
 export function buildIsle(I) {
   const MM = mats(), g = new THREE.Group(), B = new Batch(), R = k => h2(I.cx * 7 + k, I.cz * 13 - k, 41), H = (x, z) => heightAt(I, x, z);
-  const ext = I.R * 1.55, N = Math.max(60, Math.min(150, Math.round(ext * 2 / .3)));
+  const ext = I.R * 1.55, N = Math.max(60, Math.min(300, Math.round(ext * 2 / .14)));
   // terrain
   const geo = new THREE.PlaneGeometry(ext * 2, ext * 2, N, N).rotateX(-Math.PI / 2), p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i)));
   geo.computeVertexNormals();
-  const gt = paint(I, ext), ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .22, roughness: 1 })); ground.receiveShadow = true; ground.castShadow = true; g.add(ground);
+  const gt = paint(I, ext), ground = new THREE.Mesh(geo, detail(new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .22, roughness: 1 }), 'ground')); groundMats.add(ground.material); window.__atmosAdopt?.(ground.material); ground.receiveShadow = true; ground.castShadow = true; g.add(ground);
   const solids = [], gather = [];
   // spot finder: tries random points matching a height / slope band
   const spot = (k, hMin, hMax, sMax, rMax = 1.05) => { for (let tries = 0; tries < 14; tries++) { const a = R(k * 7 + tries) * 6.283, d = Math.sqrt(R(k * 7 + tries + 900)) * I.R * rMax, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
@@ -242,26 +295,26 @@ export function buildIsle(I) {
   for (let i = 0; i < nt; i++) { const s = spot(400 + i, .55, 9, .95); if (!s) continue; const sc = .8 + R(420 + i) * .6, th = 1.8 * sc;
     const pine = (T === 'rocky' || (T === 'forest' && R(410 + i) > .6));
     B.add(new THREE.CylinderGeometry(.09 * sc, .18 * sc, th * (pine ? 1.3 : 1), 6).translate(0, th * (pine ? .65 : .5), 0), MM.bark, s.x, s.h - .05, s.z);
-    if (pine) { for (let k = 0; k < 4; k++) { const r0 = (1.05 - k * .22) * sc, hh = (1.1 - k * .12) * sc; B.add(new THREE.ConeGeometry(r0, hh, 7), [MM.pineA, MM.pineB][k % 2], s.x, s.h + th * .55 + k * .55 * sc + hh / 2, s.z, R(480 + i + k) * 6); } solids.push({ x: s.x, z: s.z, r: .3 }); continue; }
+    if (pine) { for (let k = 0; k < 4; k++) { const r0 = (1.05 - k * .22) * sc, hh = (1.1 - k * .12) * sc; B.add(pineTier(k + i * 4).clone().scale(r0, hh, r0), [MM.pineA, MM.pineB][k % 2], s.x, s.h + th * .55 + k * .55 * sc + hh / 2, s.z, R(480 + i + k) * 6); } solids.push({ x: s.x, z: s.z, r: .3 }); continue; }
     for (let b = 0; b < 2; b++) { const a = R(445 + i * 3 + b) * 6.283; B.add(new THREE.CylinderGeometry(.04 * sc, .07 * sc, .9 * sc, 5).translate(0, .45 * sc, 0).rotateZ(.7).rotateY(a), MM.bark, s.x, s.h + th * .7, s.z); }
     for (let k = 0; k < 7; k++) { const cr = (.55 + R(440 + i * 9 + k) * .45) * sc * (k ? .85 : 1.1), a = k * 2.2 + R(460 + i), off = k ? (.5 + R(465 + i + k) * .35) * sc : 0;
       const y = s.h + th + (k ? -.1 + R(470 + i + k) * .55 : .35) * sc, x = s.x + Math.cos(a) * off, z = s.z + Math.sin(a) * off;
-      B.add(blob('leaf', (i + k) % 6, { sy: .82 }), MM.foliage, x, y, z, R(475 + k) * 6, cr * 1.15);
+      B.add(blob('leaf', (i + k) % 6, { sy: .82 }), MM.leafA, x, y, z, R(475 + k) * 6, cr * 1.15);
     }   // 위쪽 밝은 잎(햇빛 받는 면)
     solids.push({ x: s.x, z: s.z, r: .3 }); }
   // bushes
   const nb = T === 'atoll' ? cnt(6, 10) : cnt(18, 30);
-  for (let i = 0; i < nb; i++) { const s = spot(600 + i, .4, 9, 1.1); if (!s) continue; const sc = .3 + R(620 + i) * .35; B.add(blob('leaf', i % 6, { sy: .62 }), MM.foliage, s.x, s.h + sc * .15, s.z, R(630 + i) * 6, sc * 1.5); }
+  for (let i = 0; i < nb; i++) { const s = spot(600 + i, .4, 9, 1.1); if (!s) continue; const sc = .3 + R(620 + i) * .35; B.add(blob('leaf', i % 6, { sy: .62 }), MM.leafA, s.x, s.h + sc * .15, s.z, R(630 + i) * 6, sc * 1.5); }
   const fibG = new THREE.PlaneGeometry(.7, .85).translate(0, .42, 0), fibX = mergeGeometries([fibG, fibG.clone().rotateY(Math.PI / 2)]);
   for (let i = 0; i < cnt(4, 8); i++) { const s = spot(700 + i, .35, 6, .8); if (s) gather.push({ kind: 'fiber', x: s.x, z: s.z, y: s.h }); }
   // grass tufts (one instanced draw)
   const tuftG = new THREE.PlaneGeometry(.55, .4).translate(0, .2, 0), tuftX = mergeGeometries([tuftG, tuftG.clone().rotateY(Math.PI / 2)]);
   const ntu = T === 'atoll' ? 90 : T === 'rocky' ? 150 : 340, tufts = new THREE.InstancedMesh(tuftX, MM.tuft, ntu), m4 = new THREE.Matrix4(); let ti = 0;
   for (let i = 0; i < ntu * 2 && ti < ntu; i++) { const a = R(800 + i) * 6.283, d = Math.sqrt(R(1800 + i)) * I.R * .95, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
-    if (h < (T === 'atoll' ? .7 : .5) || h > 9) continue; const sc = .7 + R(2800 + i) * .8; m4.compose(new THREE.Vector3(x, h - .03, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(3800 + i) * 3), new THREE.Vector3(sc, sc, sc)); tufts.setMatrixAt(ti++, m4); }
+    if (h < (T === 'atoll' ? .7 : .5) || h > 9 || Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) > .55) continue; const sc = .7 + R(2800 + i) * .8; m4.compose(new THREE.Vector3(x, h - .03, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(3800 + i) * 3), new THREE.Vector3(sc, sc, sc)); tufts.setMatrixAt(ti++, m4); }
   tufts.count = ti; g.add(tufts);
   // cliff outcrops: rough rocks half-buried in steep slopes so the walls aren't smooth sheets
-  { let n = 0; for (let i = 0; i < 900 && n < (T === 'atoll' ? 4 : 32); i++) { const a = R(5000 + i) * 6.283, d = Math.sqrt(R(5900 + i)) * I.R * 1.02, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
+  { let n = 0; for (let i = 0; i < 900 && n < 0; i++) { const a = R(5000 + i) * 6.283, d = Math.sqrt(R(5900 + i)) * I.R * 1.02, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
       if (h < .25) continue; const sl = Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) / .8; if (sl < .9) continue; if (I.lp && Math.hypot(x - I.lp.x, z - I.lp.z) < 6) continue;
       const sc = .4 + R(6800 + i) * .5; B.add(blob('rock', i % 6, { sy: .7 + R(6900 + i) * .35, sx: 1.25 }), MM.rockV, x, h - sc * .15, z, R(7000 + i) * 6, sc); n++; } }
   // flowers, pebbles on the beach, rocks in the surf (instanced)
