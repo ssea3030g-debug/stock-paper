@@ -179,17 +179,20 @@ function detail(m, kind) {
     sh.fragmentShader = (kind === 'leaf' ? '#define LEAFY\n' : '') + 'varying vec3 vWP; varying vec3 vWN;\n' + NOISE_GLSL + '\n' + sh.fragmentShader
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   vec3 wn = normalize(vWN);
+  const float DOT = 18.;                                             // tiny world-space pixels (the sea uses 14 per metre)
+  vec3 P = (floor(vWP * DOT) + .5) / DOT;
   float rk = ${kind === 'ground' ? 'smoothstep(.3, .55, 1. - wn.y) * smoothstep(.15, .5, vWP.y)' : '1.'};
-  float r0 = relief(vWP); const float E = .035;
-  vec3 gr = vec3(relief(vWP + vec3(E,0,0)) - r0, relief(vWP + vec3(0,E,0)) - r0, relief(vWP + vec3(0,0,E)) - r0) / E;
+  float r0 = relief(P); const float E = 1. / DOT;
+  vec3 gr = vec3(relief(P + vec3(E,0,0)) - r0, relief(P + vec3(0,E,0)) - r0, relief(P + vec3(0,0,E)) - r0) / E;
   gr -= dot(gr, wn) * wn;
   vec3 pn = normalize(wn - gr * ${kind === 'leaf' ? '.22' : '.3'} * rk);
   normal = normalize(mat3(viewMatrix) * pn);
   float cav = mix(1., ${kind === 'leaf' ? '.35 + 1.1 * smoothstep(.2, .75, r0)' : '.5 + .75 * smoothstep(.1, .7, r0)'}, rk);
   diffuseColor.rgb *= cav;
-  ${kind === 'leaf' ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .9, .5), rk * smoothstep(.55, .85, pn.y) * smoothstep(.35, .6, fb(vWP * .9)));   // moss on ledges'}
-  ${kind === 'ground' ? 'diffuseColor.rgb *= mix(.88 + .24 * fb(vWP * 2.4), 1., rk);' : ''}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= cav;');
+  ${kind === 'leaf' ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .9, .5), rk * smoothstep(.55, .85, pn.y) * smoothstep(.35, .6, fb(P * .9)));   // moss on ledges'}
+  ${kind === 'ground' ? 'diffuseColor.rgb *= mix(.86 + .28 * fb(P * 2.4) + (h31(P * 7.31) - .5) * .12, 1., rk);' : ''}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= cav;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n { vec3 q = sqrt(max(gl_FragColor.rgb, 0.)); q = floor(q * 14. + h31(P * 9.17)) / 14.; gl_FragColor.rgb = q * q; }   // each dot one flat colour, dithered');
     other?.(sh);
   };
   Object.defineProperty(m, 'onBeforeCompile', { get: () => mine, set: f => { other = f; }, configurable: true });
