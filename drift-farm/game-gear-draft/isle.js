@@ -31,73 +31,78 @@ export function isleAt(cx, cz) {
       hx: (hs(cx, cz, 16) - .5) * R * .5, hz: (hs(cx, cz, 17) - .5) * R * .5, ph: [hs(cx, cz, 31) * 6.283, hs(cx, cz, 32) * 6.283, hs(cx, cz, 33) * 6.283],
       name: LM ? LM.name : lh ? nm + ' 등대섬' : nm + NAME_B[Math.floor(hs(cx, cz, 35) * NAME_B.length)] };
     if (LM) { if (LM.goal) { I.goal = true; I.sunk = true; I.dz = -(I.H * 1.6 + .9); } else I.big = LM.i + 1; I.part = LM.part; }
-    if (LM && LM.i === 3) { I.shape = 'gear'; I.R = I.r = I.shore = 36; I.gph = hs(cx, cz, 39) * 6.2832; I.H = 8.6; I.hx = I.hz = 0; }   // 톱니의 등대: 바다 위에 누운 거대한 톱니바퀴 암반
+    if (LM && LM.i === 3) { I.shape = 'gears'; I.R = I.r = 30; I.H = .9; I.gears = gearPile(); }   // 톱니의 등대: 바다에 쌓인 거대한 톱니바퀴 더미
     if (!LM && !lh && hs(cx, cz, 60) < (zn === 7 ? .3 : .16)) { I.sunk = true; I.dz = -(I.H * 1.6 + .9); }   // a drowned islet: it only shows once a lighthouse has pushed the water back
     I.zone = zn; I.lift = 0;
-    I.shore = I.R;
-    if (!I.shape) { const eh = heightAt(I, I.hx, I.hz, true); if (eh > 1.1) { let bt = null;
+    I.shore = R;
+    if (!I.gears) { const eh = heightAt(I, I.hx, I.hz, true); if (eh > 1.1) { let bt = null;
         for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + hs(cx, cz, 37), e = R * prof(I, a) * 1.04, sx = Math.cos(a) * e, sz = Math.sin(a) * e, L = Math.hypot(sx - I.hx, sz - I.hz); if (!bt || L > bt.L) bt = { a, sx, sz, L }; }
         const side = hs(cx, cz, 38) > .5 ? 1 : -1, mx = (bt.sx + I.hx) / 2, mz = (bt.sz + I.hz) / 2, dx = I.hx - bt.sx, dz = I.hz - bt.sz, dl = Math.hypot(dx, dz) || 1;
         const pts = [[bt.sx, bt.sz], [mx - dz / dl * side * R * .22, mz + dx / dl * side * R * .22], [I.hx, I.hz]], cum = [0];
         for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
         I.trail = { pts, cum, L: cum[cum.length - 1], eh }; } }
-    if (I.shape === 'gear') I.lp = { x: 0, z: 0, h: heightAt(I, 0, 0, true), a: I.gph };   // the lighthouse stands on the hub; its path runs out along a spoke and a tooth
+    if (I.gears) { const T = I.gears.top; I.lp = { x: T.x, z: T.z, h: T.top, a: Math.atan2(T.z, T.x) }; }
     else if (lh) { let best = null; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + hs(cx, cz, 36), x = Math.cos(a) * R * .3, z = Math.sin(a) * R * .3, h = heightAt(I, x, z, true); if (!best || h > best.h) best = { x, z, h, a }; } I.lp = best; }
   }
   cache.set(k, I); return I;
 }
 // Coastline wobble (the sea shader uses the same formula for the surf)
-export const prof = (I, a) => I.shape === 'gear' ? gearProf(I, a) : 1 + .12 * Math.sin(3 * a + I.ph[0]) + .08 * Math.sin(5 * a + I.ph[1]) + .05 * Math.sin(9 * a + I.ph[2]);
-// The gear: 18 flat-topped teeth (two of them broken off by the sea) around a rim; the sea shader repeats this formula for the surf.
-export const GEAR = { N: 18, SP: 6, rim: .78, broken: [5, 12] };
-export function gearProf(I, a) {
-  const u = (a - I.gph) * GEAR.N / 6.2832 + .5, k = ((Math.floor(u) % GEAR.N) + GEAR.N) % GEAR.N, f = u - Math.floor(u);
-  const t = Math.min(1, Math.max(0, (.4 - Math.abs(f - .5)) / .07)), tooth = t * t * (3 - 2 * t) * (GEAR.broken.includes(k) ? .3 : 1);
-  return GEAR.rim + (1 - GEAR.rim) * tooth + .012 * Math.sin(23 * a + I.ph[0]) + .008 * Math.sin(41 * a + I.ph[1]);
-}
-// height of the gear island: a sheer-walled mesa (rim, six spokes, a raised hub) with sea-filled pockets between the spokes
-function gearHeight(I, lx, lz, raw) {
-  const R = I.R, r = Math.hypot(lx, lz), a = Math.atan2(lz, lx), e = R * gearProf(I, a), q = e - r;   // q: metres inside the cliff edge
-  const n = fbm(lx * .09 + 31, lz * .09 - 7, 5, 3), n2 = fbm(lx * .5 + 3, lz * .5 + 11, 6, 3);
-  // spoke distance: perpendicular metres to the nearest spoke line
-  const sp = 6.2832 / GEAR.SP, da = a - I.gph - Math.round((a - I.gph) / sp) * sp, ds = Math.abs(Math.sin(da)) * r;
-  const hubR = R * .3, rimIn = R * .56, sw = 3.4 + (n - .5) * 1.2;
-  const pocket = ss((r - hubR) / 2.2) * ss((rimIn - r) / 2.2 + (n2 - .5) * 1.2) * ss((ds - sw) / 1.8) * (Math.cos(da) > 0 ? 1 : 0);
-  let top = I.H + (n - .5) * 1.3 + 1.6 * ss((hubR + 1 - r) / 3);                // the hub stands a step higher
-  top += (Math.floor(n2 * 3) / 3 - .33) * .5;                                   // worn terraces on the top
-  { const dd = Math.abs(Math.atan2(Math.sin(a - I.gph), Math.cos(a - I.gph))), wk = ss((.2 - dd) / .07), r0 = R * .6;   // the landing tooth: worn down into a ramp to the sea
-    if (wk > 0) top += (I.H + (.9 - I.H) * Math.min(1, Math.max(0, (r - r0) / (R * 1.02 - r0))) + (n - .5) * .5 - top) * wk * ss((r - r0 + 4) / 4); }
-  const land = ss((q + .6 + (n2 - .5) * 1.4) / 2.4);
-  const shelf = Math.max(q * .45 - .3, n2 > .55 && q > -3.5 + n * 2 ? .22 + (n - .5) * .3 : -9);   // a broken shingle shelf at the cliff foot in places
-  let h = shelf + (top - shelf) * land;
-  h += (-1.8 + (n2 - .5) * .8 - h) * pocket;                                    // the pockets drop to the sea
-  for (const k of GEAR.broken) {                                                   // the broken-off teeth lie tilted in the surf below their stumps
-    const ac = I.gph + k * 6.2832 / GEAR.N + (k % 2 ? .05 : -.04), ux = Math.cos(ac), uz = Math.sin(ac), c = R * 1.13, tt = lx * ux + lz * uz - c, ww = -lx * uz + lz * ux;
-    const m = ss((3.2 - Math.abs(tt)) / .9 + (n2 - .5) * .8) * ss((4.6 - Math.abs(ww)) / .9 + (n - .5) * .8); if (m <= 0) continue;
-    const st = 3.6 - tt * .55 + ww * (k % 2 ? .32 : -.28) + (n2 - .5) * .6; h += (st - h) * m; }
-  if (!raw) { const band = Math.min(1, land * (1 - land) * 4 + pocket * (1 - pocket) * 4);
-    h += (fbm(lx * 1.1 + 9, lz * 1.1, 13, 4) - .5) * 2.4 * band;               // craggy wall
-    const tq = h * 1.1, fl = Math.floor(tq); h += ((fl + ss(tq - fl)) / 1.1 - h) * band * .85; }   // strata ledges
-  return h;
-}
+export const prof = (I, a) => 1 + .12 * Math.sin(3 * a + I.ph[0]) + .08 * Math.sin(5 * a + I.ph[1]) + .05 * Math.sin(9 * a + I.ph[2]);
 // Height above sea level at a point in island-local metres
-export function heightAt(I, lx, lz, raw) {
+export function heightAt(I, lx, lz, raw, ng) {
   const a = Math.atan2(lz, lx), d = Math.hypot(lx, lz) / (I.R * prof(I, a)), n = fbm(lx * .11 + I.cx * 17.3, lz * .11 + I.cz * 9.1, 5, 3);
   let h;
-  if (I.shape === 'gear') h = gearHeight(I, lx, lz, raw);
+  if (I.gears) h = -2.4 + (n - .5) * .8;
   else if (d >= 1) h = -(d - 1) * I.R * .3;
   else { const t = 1 - d, beach = Math.min(1, t / I.bw) * .5, rise = ss((t - I.bw * .7) / I.cs), pk = Math.exp(-((lx - I.hx) ** 2 + (lz - I.hz) ** 2) / (I.R * I.R * .16));
     const band = Math.min(1, rise * (1 - rise) * 4), rg = 1 - Math.abs(2 * fbm(lx * .16 + I.cz * 5.7, lz * .16 + I.cx * 3.3, 7, 3) - 1);
     h = beach + rise * I.H * (.4 + .6 * n + .55 * pk + .35 * (rg - .5));
     if (!raw) { h += (fbm(lx * 1.1 + 9, lz * 1.1, 13, 4) - .5) * 2.8 * band * Math.min(1, I.H / 2);       // craggy wall
       const tq = h * 1.7, fl = Math.floor(tq); h += ((fl + ss(tq - fl)) / 1.7 - h) * band * .8 * Math.min(1, I.H / 1.5); } }   // ledges
-  if (!I.shape) h += (n - .5) * .16 * Math.max(0, Math.min(1, 1.25 - d));
+  if (!I.gears) h += (n - .5) * .16 * Math.max(0, Math.min(1, 1.25 - d));
   if (I.trail && !raw) { const tq = trailQ(I, lx, lz); if (tq.d < 3) { const T = I.trail, u = Math.max(0, Math.min(1, tq.s / T.L)), tg = .3 + (T.eh - .3) * u, wp = 1 - ss((tq.d - 1.0) / 1.5); h += (tg - h) * wp; } }
-  if (I.lp && !raw) { const q = Math.hypot(lx - I.lp.x, lz - I.lp.z), w = 1 - ss((q - 5.2) / 2.2); h += (I.lp.h + .05 - h) * w;
+  if (I.lp && !raw && !I.gears) { const q = Math.hypot(lx - I.lp.x, lz - I.lp.z), w = 1 - ss((q - 5.2) / 2.2); h += (I.lp.h + .05 - h) * w;
     const ux = Math.cos(I.lp.a), uz = Math.sin(I.lp.a), s = (lx - I.lp.x) * ux + (lz - I.lp.z) * uz, pd = Math.abs(-(lx - I.lp.x) * uz + (lz - I.lp.z) * ux);
     const L = I.R * prof(I, I.lp.a) - Math.hypot(I.lp.x, I.lp.z);
-    if (s > 0 && s < L + 2 && !I.shape) { const tg = I.lp.h + .05 + (.35 - I.lp.h) * Math.max(0, Math.min(1, (s - 4.6) / Math.max(1, L - 4.6))), wp = (1 - ss((pd - 1.2) / 1.4)) * Math.min(1, s / 3); h += (tg - h) * wp; } }
+    if (s > 0 && s < L + 2) { const tg = I.lp.h + .05 + (.35 - I.lp.h) * Math.max(0, Math.min(1, (s - 4.6) / Math.max(1, L - 4.6))), wp = (1 - ss((pd - 1.2) / 1.4)) * Math.min(1, s / 3); h += (tg - h) * wp; } }
+  if (I.gears && !ng) h = Math.max(h, gearTop(I, lx, lz));
   return Math.max(h + (I.dz || 0), -3.5 + (I.dz || 0));
+}
+// ---- the gear pile (톱니의 등대): flat iron gears stacked off-centre like a collapsed gear train, small gears on axles as a stair,
+// and one giant gear standing upright, half sunk. Walking uses the gear tops (gearTop); the meshes are built in buildGears.
+function gearR(g, th) {                       // outline radius at world angle th: trapezoid teeth on a rim
+  const u = (th - g.ph) * g.N / 6.2832 + .5, f = u - Math.floor(u), t = Math.min(1, Math.max(0, (.27 - Math.abs(f - .5)) / .08));
+  return g.ro - g.dp + g.dp * t * t * (3 - 2 * t);
+}
+function inHole(g, r, th) {                   // between the spokes (lightening holes)
+  if (!g.holes || r < g.ro * .34 || r > g.ro * .66) return false;
+  const sp = 6.2832 / g.holes, da = th - g.ph2 - Math.round((th - g.ph2) / sp) * sp; return Math.abs(Math.sin(da)) * r > g.ro * .1 && Math.cos(da) > 0;
+}
+export function gearPile() {
+  const G = [], st = [];
+  const L0 = { x: -2, z: -1, ro: 17, dp: 1.0, N: 44, ph: .05, top: 1.6, bot: -3.2, kind: 'big' };                             // the sea-level gear everything rests on
+  const B = { x: -25.4, z: -9.7, ro: 9, dp: .9, N: 24, ph: .3, top: 1.2, bot: -3.2, holes: 5, ph2: .4, kind: 'big' };            // meshing with it, half awash
+  const D = { x: 18.6, z: 6.6, ro: 6, dp: .7, N: 16, ph: .1, top: 1.2, bot: -3.2, kind: 'big' };                                 // the landing gear
+  const A = { x: 0, z: 0, ro: 13, dp: .9, N: 34, ph: .1, top: 4.4, bot: 2.8, kind: 'big', shaft: 1.6 };
+  const C = { x: 4, z: 3, ro: 8.6, dp: .75, N: 24, ph: .2, top: 7.4, bot: 5.9, kind: 'big', shaft: 4.4 };
+  const T = { x: 5.6, z: 4.6, ro: 6.2, dp: .65, N: 18, ph: 0, top: 10.6, bot: 9.1, kind: 'big', shaft: 7.4 };
+  G.push(L0, B, D, A, C, T);
+  // the stair: small gears on axles, each one 0.45 m above the last, wound around the next tier
+  const stair = (cx, cz, r0, r1, a0, da, h0, h1, base) => { const n = Math.max(1, Math.round((h1 - h0) / .45));
+    for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) : 1, rr = r0 + (r1 - r0) * u, a = a0 + da * i;
+      st.push({ x: cx + Math.cos(a) * rr, z: cz + Math.sin(a) * rr, ro: 1.45, dp: .28, N: 12, ph: i * .7, top: h0 + (h1 - h0) * (i + 1) / n, kind: 'step', base }); } };
+  stair(0, 0, 15.0, 13.6, .55, .11, 1.6, 3.95, 1.6);        // from the sea-level gear up onto the big gear
+  stair(C.x, C.z, 10.4, 9.0, 2.55, .15, 4.4, 6.95, 4.4);    // across the big gear, round the second tier
+  stair(T.x, T.z, 7.7, 6.6, 3.55, .2, 7.4, 10.15, 7.4);     // round the top tier to the lighthouse
+  G.push(...st);
+  const V = { x: -9, z: 24, ro: 13.5, dp: 1.2, N: 32, ph: 0, holes: 6, ph2: .25, yc: .6, th: 2.2, ang: Math.atan2(24, -9) + Math.PI / 2 };   // standing upright, half drowned
+  return { list: G, top: T, V, part: { x: -1.5, z: -8 } };
+}
+export function gearTop(I, lx, lz) {
+  let h = -99;
+  for (const g of I.gears.list) { if (g.top <= h) continue; const dx = lx - g.x, dz = lz - g.z, r = Math.hypot(dx, dz); if (r > g.ro + .15) continue;
+    const th = Math.atan2(dz, dx); if (r <= gearR(g, th) + .12 && !inHole(g, r, th)) h = g.top; }
+  return h;
 }
 // nearest point on the trail: distance off it and how far along it is
 export function trailQ(I, x, z) { const T = I.trail; let best = { d: 1e9, s: 0 };
@@ -270,22 +275,20 @@ function withUV(g) { g.setAttribute('uv', new THREE.BufferAttribute(new Float32A
 // Painted ground: one pixel texture per island from height, slope and noise
 function paint(I, ext) {
   const T = Math.max(128, Math.min(448, Math.round(ext * 2 * 12))), mpp = ext * 2 / T, Hg = new Float32Array((T + 2) * (T + 2));
-  for (let y = -1; y <= T; y++) for (let x = -1; x <= T; x++) Hg[(y + 1) * (T + 2) + x + 1] = heightAt(I, -ext + (x + .5) * mpp, -ext + (y + .5) * mpp);
+  for (let y = -1; y <= T; y++) for (let x = -1; x <= T; x++) Hg[(y + 1) * (T + 2) + x + 1] = heightAt(I, -ext + (x + .5) * mpp, -ext + (y + .5) * mpp, false, true);
   const hg = (x, y) => Hg[(y + 1) * (T + 2) + x + 1], hc = (x, y) => hg(Math.max(-1, Math.min(T, x)), Math.max(-1, Math.min(T, y)));
   const SAND = ramp(['#7a5a5a', '#9e7868', '#c09a7c', '#dcb894', '#f0d4a8'], .3), WET = ramp(['#4a3a52', '#5e4a5e', '#74606a'], .3);
   const GRASS = ramp(['#1e3a34', '#28503c', '#346a44', '#46844c', '#62a052', '#8cba62'], .3), ROCK = ramp(['#2c2828', '#3e3836', '#524a44', '#686054', '#7e7666', '#9a917e'], .3);
   const DIRT = ramp(['#4a3430', '#64483a', '#7e5e46', '#987654'], .3), UNDER = ramp(['#2a2650', '#34306a', '#3e3a7a'], .3);
   const sandTop = I.type === 'atoll' ? 1.2 : .48;
   // a dirt path from the lighthouse down to the shore
-  let path = null; if (I.lp) { const a = Math.atan2(I.lp.z, I.lp.x), e = I.R * prof(I, a) * 1.0; path = [I.lp.x, I.lp.z, Math.cos(a) * e, Math.sin(a) * e]; I.pier = { a, e }; }
+  let path = null; if (I.lp && !I.gears) { const a = Math.atan2(I.lp.z, I.lp.x), e = I.R * prof(I, a) * 1.0; path = [I.lp.x, I.lp.z, Math.cos(a) * e, Math.sin(a) * e]; I.pier = { a, e }; }
   const P = new PX(T, T);
   P.fill((x, y) => {
     const h = hg(x, y), gx = (hg(x + 1, y) - hg(x - 1, y)) / (2 * mpp), gz = (hg(x, y + 1) - hg(x, y - 1)) / (2 * mpp), s = Math.hypot(gx, gz);
     const lx = -ext + (x + .5) * mpp, lz = -ext + (y + .5) * mpp, n = fbm(lx * .35, lz * .35, 9, 3), r = h2(x, y, I.cx * 31 + I.cz), shade = (-gx - gz) * .12, ao = Math.max(-.3, Math.min(.3, (h - (hc(x - 4, y) + hc(x + 4, y) + hc(x, y - 4) + hc(x, y + 4)) / 4) * 1.1));
     if (h < -.08) return UNDER(.5 + (n - .5) * .5, x, y);
     if (h < .1 + (r - .5) * .04) return WET(.5 + (n - .5) * .6 + shade, x, y);
-    if (I.shape && h > 2 && (s > .55 + (n - .5) * .3 || fbm(lx * .13 + 70, lz * .13 - 20, 12, 3) > .62 + (r - .5) * .04)) {   // the gear's top: bare, cracked rock pavement between the turf
-      const crack = Math.abs(Math.sin(lx * 1.3 + n * 6) * Math.sin(lz * 1.1 - n * 5)) < .06 ? -.25 : 0; return ROCK(.6 + (n - .5) * .4 + crack + shade * 2 + ao * 1.2 + (r - .5) * .08, x, y); }
     if (s > 1.05 + (n - .5) * .3) { const strata = Math.sin(h * 7 + n * 3) > .55 ? -.3 : 0; return ROCK(.46 + (n - .5) * .5 + strata + shade * 2.2 + ao * 1.3 - (s > 2 ? .08 : 0), x, y); }
     if (I.trail && h > .12 && trailQ(I, lx, lz).d < .6 + (n - .5) * .3) return DIRT(.52 + (r - .5) * .5, x, y);
     if (path) { const [ax, az, bx, bz] = path, vx = bx - ax, vz = bz - az, u = Math.max(0, Math.min(1, ((lx - ax) * vx + (lz - az) * vz) / (vx * vx + vz * vz))), dd = Math.hypot(lx - ax - vx * u, lz - az - vz * u);
@@ -320,7 +323,7 @@ function palm(R, s) {
 const PAINT = {};
 function paint1(c, rough = .8, metal = 0) { const k = c + rough + metal; return PAINT[k] || (PAINT[k] = new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal, flatShading: true })); }
 function glowMat(c, e = 1.4) { return new THREE.MeshStandardMaterial({ color: c, emissive: new THREE.Color(c), emissiveIntensity: e, roughness: .4 }); }
-function buildPart(kind, B, g, H, MM, ox, oz, ang, solids, off) {
+function buildPart(kind, B, g, H, MM, ox, oz, ang, solids, off, noPlinth) {
   const fx = [], cA = Math.cos(ang), sA = Math.sin(ang);
   let gy = -1e9; for (let u = -6; u <= 6; u += 3) for (let v = -6; v <= 6; v += 3) gy = Math.max(gy, H(ox + u * cA - v * sA, oz + u * sA + v * cA));
   gy = Math.max(gy, .7) + .1;
@@ -330,7 +333,7 @@ function buildPart(kind, B, g, H, MM, ox, oz, ang, solids, off) {
   const white = paint1('#e6e2d8', .7), red = paint1('#b8352c', .7), dark = paint1('#2b2b32', .6, .5), rust = paint1('#7a4a32', .9, .3), steel = paint1('#8b929a', .45, .7), leaf = paint1('#4f8a3c', .9), soil = paint1('#4a3626', 1);
   const foot = (r, h = 1.2) => add(new THREE.CylinderGeometry(r, r * 1.08, h + 1, 14), MM.stone, 0, -.5, 0);
   const sol = (u, v, r) => { const [x, z] = W(u, v); solids.push({ x, z, r }); };
-  { const pr = [0, 5, 9, 9, 7.5, 6.5, 8, 10][kind]; add(new THREE.CylinderGeometry(pr, pr + 1.2, 12, 16), MM.stone, 0, -5.9, 0); }   // plinth: no floating on slopes
+  if (!noPlinth) { const pr = [0, 5, 9, 9, 7.5, 6.5, 8, 10][kind]; add(new THREE.CylinderGeometry(pr, pr + 1.2, 12, 16), MM.stone, 0, -5.9, 0); }   // plinth: no floating on slopes
   if (kind === 1) { // 통신탑
     foot(3.2); const Hh = 22, lamp = glowMat('#ff5a3a', 2); fx.push(lamp);
     for (const [su, sv] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) for (let k = 0; k < 5; k++) { const y0 = k * Hh / 5, t0 = 1.9 * (1 - y0 / Hh * .8), t1 = 1.9 * (1 - (y0 + Hh / 5) / Hh * .8);
@@ -408,19 +411,82 @@ function buildGoal(B, g, H, MM, solids) {
   solids.push({ x: 0, z: 0, r: 9 });
   return [gl];
 }
+
+// ---- gear meshes: extruded outlines with bevelled edges in weathered iron (rust streaks, verdigris, grime at the waterline, moss on top)
+let GM = null;
+function gearMats() {
+  if (GM) return GM;
+  const mk = (tone, key) => { const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .7, metalness: .5 });
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = 'varying vec3 vWP; varying vec3 vWN;\n' + NOISE_GLSL + '\n' + sh.fragmentShader
+        .replace('#include <color_fragment>', `#include <color_fragment>
+  vec3 wn = normalize(vWN); const float DOT = 18.; vec3 P = (floor(vWP * DOT) + .5) / DOT;
+  float side = 1. - smoothstep(.5, .9, abs(wn.y));
+  float streak = fb(vec3(P.x * 1.6 + P.z * .3, P.y * .18, P.z * 1.6 - P.x * .2));
+  float rs = smoothstep(.42, .62, fb(P * .32 + ${tone}.) * .8 + streak * side * .45 + (1. - smoothstep(-.5, 2.5, vWP.y)) * .25);
+  vec3 iron = vec3(.17, .17, .18) * (.85 + .3 * fb(P * 2.1));
+  vec3 rust = mix(vec3(.36, .15, .07), vec3(.62, .32, .12), fb(P * 1.4 + 7.)) * (.8 + .35 * fb(P * 5.));
+  vec3 c = mix(iron, rust, rs);
+  c = mix(c, vec3(.27, .45, .38), smoothstep(.64, .78, fb(P * .45 + 11. + ${tone}.)) * .65);                 // verdigris bloom
+  float pit = step(.82, h31(floor(P * 6.))) * .25; c *= 1. - pit;                                            // pitting
+  c = mix(c, vec3(.16, .22, .1), smoothstep(.75, .95, wn.y) * smoothstep(.5, .72, fb(P * .7 + 3.)) * .8);     // moss and grime on the flats
+  c = mix(c, vec3(.82, .8, .74), side * smoothstep(.2, .0, abs(vWP.y - .35 - .4 * fb(P * .6))) * .45);        // salt crust at the tide line
+  c *= mix(.42, 1., smoothstep(-1.5, .6, vWP.y));                                                            // wet and dark below the water
+  diffuseColor.rgb = c; float RS = rs;`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(.42, .95, RS);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(.8, .2, RS);')
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n { vec3 q = sqrt(max(gl_FragColor.rgb, 0.)); q = floor(q * 14. + h31(P * 9.17)) / 14.; gl_FragColor.rgb = q * q; }');
+    };
+    m.customProgramCacheKey = () => 'gear-' + key; return m; };
+  GM = { a: mk(0, 'a'), b: mk(5, 'b'), axle: new THREE.MeshStandardMaterial({ color: '#3a3330', roughness: .5, metalness: .8 }) };
+  return GM;
+}
+function gearGeo(g, depth) {
+  const sh = new THREE.Shape(), n = g.N * 14;
+  for (let i = 0; i < n; i++) { const th = i / n * 6.2832, r = gearR(g, th); i ? sh.lineTo(r * Math.cos(th), -r * Math.sin(th)) : sh.moveTo(r * Math.cos(th), -r * Math.sin(th)); }
+  if (g.holes) { const sp = 6.2832 / g.holes, ri = g.ro * .34, rO = g.ro * .66, w = g.ro * .1;
+    for (let k = 0; k < g.holes; k++) { const c = g.ph2 + (k + .5) * sp, hp = new THREE.Path(), pts = [];
+      for (let j = 0; j <= 16; j++) { const r = rO, d = sp / 2 - Math.asin(w / r); pts.push([r, c - d + 2 * d * j / 16]); }
+      for (let j = 16; j >= 0; j--) { const r = ri + .01, d = Math.max(.02, sp / 2 - Math.asin(Math.min(.99, w / r))); pts.push([r, c - d + 2 * d * j / 16]); }
+      pts.forEach(([r, th], j) => { const x = r * Math.cos(th), y = -r * Math.sin(th); j ? hp.lineTo(x, y) : hp.moveTo(x, y); }); sh.holes.push(hp); } }
+  const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: .14, bevelSize: .12, bevelSegments: 2, curveSegments: 1 });
+  geo.rotateX(-Math.PI / 2); return geo;   // the outline lies flat, extruded upward: shape (x, y) → world (x, −z)
+}
+function buildGears(I, grp, solids) {
+  const M = gearMats(), put = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = me.receiveShadow = true; grp.add(me); return me; };
+  for (const g of I.gears.list) {
+    const big = g.kind === 'big', d = g.top - g.bot - .28, m = big ? M.a : M.b;
+    if (big) { put(gearGeo(g, d), m, g.x, g.bot + .14, g.z);
+      // hub boss and a ring of bolt heads on the top face
+      put(new THREE.CylinderGeometry(g.ro * .2, g.ro * .22, .5, 24), m, g.x, g.top + .2, g.z);
+      if (g.shaft != null) { const r0 = g.ro * .2; put(new THREE.CylinderGeometry(r0, r0 * 1.05, g.bot - g.shaft + .2, 20), M.axle, g.x, (g.bot + g.shaft) / 2, g.z);
+        for (const y of [g.shaft + .3, g.bot - .25]) put(new THREE.CylinderGeometry(r0 * 1.35, r0 * 1.35, .35, 20), m, g.x, y, g.z); }   // the shaft it turns on, with collars
+      for (let k = 0; k < 12; k++) { const a = k / 12 * 6.2832; put(new THREE.CylinderGeometry(.16, .16, .14, 6), M.axle, g.x + Math.cos(a) * g.ro * .27, g.top + .05, g.z + Math.sin(a) * g.ro * .27); } }
+    else { const bh = heightAt(I, g.x, g.z, false, true), base = Math.max(g.base || -99, bh) - .3;
+      put(gearGeo(g, .34), m, g.x, g.top - .62, g.z);
+      put(new THREE.CylinderGeometry(.32, .38, g.top - .5 - base, 10), M.axle, g.x, (g.top - .5 + base) / 2, g.z);
+      put(new THREE.CylinderGeometry(.42, .42, .12, 10), M.axle, g.x, g.top + .04, g.z); }
+  }
+  // the giant upright gear, half drowned
+  const V = I.gears.V, vg = gearGeo(V, V.th); vg.rotateX(Math.PI / 2); vg.translate(0, 0, -V.th / 2 - .07);   // back to a vertical outline in local XY
+  const vm = put(vg, M.b, V.x, V.yc, V.z); vm.rotation.y = -V.ang;
+  const hub = put(new THREE.CylinderGeometry(1.6, 1.6, V.th + 1.4, 20).rotateX(Math.PI / 2), M.axle, V.x, V.yc, V.z); hub.rotation.y = -V.ang;
+  for (let k = -5; k <= 5; k++) solids.push({ x: V.x + Math.cos(V.ang) * k * 2.2, z: V.z + Math.sin(V.ang) * k * 2.2, r: 1.4 });
+}
 export function setLit(lh, on) { if (!lh) return; lh.on = on; if (lh.gl) lh.gl.visible = on; lh.bm.visible = on; lh.lens.material.color.set(on ? '#fff4d0' : '#2a2a30'); if (lh.fx) for (const m of lh.fx) m.emissiveIntensity = on ? 1.4 : .04; }
 export function buildIsle(I) {
   const MM = mats(), g = new THREE.Group(), B = new Batch(), R = k => h2(I.cx * 7 + k, I.cz * 13 - k, 41), H = (x, z) => heightAt(I, x, z);
   const ext = I.R * 1.55, N = Math.max(60, Math.min(300, Math.round(ext * 2 / .14)));
   // terrain
   const geo = new THREE.PlaneGeometry(ext * 2, ext * 2, N, N).rotateX(-Math.PI / 2), p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i)));
+  for (let i = 0; i < p.count; i++) p.setY(i, heightAt(I, p.getX(i), p.getZ(i), false, true));
   geo.computeVertexNormals();
-  const gt = paint(I, ext), ground = new THREE.Mesh(geo, detail(new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .22, roughness: 1 }), 'ground')); groundMats.add(ground.material); window.__atmosAdopt?.(ground.material); ground.receiveShadow = true; ground.castShadow = true; g.add(ground);
+  const gt = paint(I, ext), ground = new THREE.Mesh(geo, detail(new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .22, roughness: 1 }), 'ground')); groundMats.add(ground.material); window.__atmosAdopt?.(ground.material); ground.receiveShadow = true; ground.castShadow = true; if (!I.gears) g.add(ground);   // the gear pile has no land of its own
   const solids = [], gather = [];
   // spot finder: tries random points matching a height / slope band
   const spot = (k, hMin, hMax, sMax, rMax = 1.05) => { for (let tries = 0; tries < 14; tries++) { const a = R(k * 7 + tries) * 6.283, d = Math.sqrt(R(k * 7 + tries + 900)) * I.R * rMax, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
-      const s = Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) / .8; if (h >= hMin && h <= hMax && s <= sMax && !(I.lp && Math.hypot(x - I.lp.x, z - I.lp.z) < 6) && !(I.trail && trailQ(I, x, z).d < 1.6)) return { x, z, h }; } return null; };
+      const s = Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) / .8; if (h >= hMin && h <= hMax && s <= sMax && !(I.gears && gearTop(I, x, z) > -50) && !(I.lp && Math.hypot(x - I.lp.x, z - I.lp.z) < 6) && !(I.trail && trailQ(I, x, z).d < 1.6)) return { x, z, h }; } return null; };
   const T = I.type, cnt = (a, b) => a + Math.floor(R(a * 13 + b) * (b - a + 1));
   // palms
   const palms = [];
@@ -448,7 +514,7 @@ export function buildIsle(I) {
   const tuftG = new THREE.PlaneGeometry(.55, .4).translate(0, .2, 0), tuftX = mergeGeometries([tuftG, tuftG.clone().rotateY(Math.PI / 2)]);
   const ntu = T === 'atoll' ? 90 : T === 'rocky' ? 150 : 340, tufts = new THREE.InstancedMesh(tuftX, MM.tuft, ntu), m4 = new THREE.Matrix4(); let ti = 0;
   for (let i = 0; i < ntu * 2 && ti < ntu; i++) { const a = R(800 + i) * 6.283, d = Math.sqrt(R(1800 + i)) * I.R * .95, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
-    if (h < (T === 'atoll' ? .7 : .5) || h > 9 || Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) > .55) continue; const sc = .7 + R(2800 + i) * .8; m4.compose(new THREE.Vector3(x, h - .03, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(3800 + i) * 3), new THREE.Vector3(sc, sc, sc)); tufts.setMatrixAt(ti++, m4); }
+    if (h < (T === 'atoll' ? .7 : .5) || h > 9 || (I.gears && gearTop(I, x, z) > -50) || Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) > .55) continue; const sc = .7 + R(2800 + i) * .8; m4.compose(new THREE.Vector3(x, h - .03, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(3800 + i) * 3), new THREE.Vector3(sc, sc, sc)); tufts.setMatrixAt(ti++, m4); }
   tufts.count = ti; g.add(tufts);
   // cliff outcrops: rough rocks half-buried in steep slopes so the walls aren't smooth sheets
   { let n = 0; for (let i = 0; i < 900 && n < 0; i++) { const a = R(5000 + i) * 6.283, d = Math.sqrt(R(5900 + i)) * I.R * 1.02, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
@@ -457,20 +523,20 @@ export function buildIsle(I) {
   // flowers, pebbles on the beach, rocks in the surf (instanced)
   { const fg = new THREE.PlaneGeometry(.32, .32).translate(0, .16, 0), fx = mergeGeometries([fg, fg.clone().rotateY(Math.PI / 2)]), nf = T === 'atoll' ? 20 : T === 'rocky' ? 30 : 90;
     const fl = new THREE.InstancedMesh(fx, MM.flower, nf); let fi = 0; for (let i = 0; i < nf * 3 && fi < nf; i++) { const a = R(7300 + i) * 6.283, d = Math.sqrt(R(7400 + i)) * I.R * .9, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
-      if (h < .6 || h > 9) continue; const sc = .7 + R(7500 + i) * .6; m4.compose(new THREE.Vector3(x, h - .02, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(7600 + i) * 3), new THREE.Vector3(sc, sc, sc)); fl.setMatrixAt(fi++, m4); }
+      if (h < .6 || h > 9 || (I.gears && gearTop(I, x, z) > -50)) continue; const sc = .7 + R(7500 + i) * .6; m4.compose(new THREE.Vector3(x, h - .02, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(7600 + i) * 3), new THREE.Vector3(sc, sc, sc)); fl.setMatrixAt(fi++, m4); }
     fl.count = fi; g.add(fl);
     const pg = new THREE.DodecahedronGeometry(.09, 0), np = 70, pb = new THREE.InstancedMesh(pg, MM.pebble, np); let pi = 0;
     for (let i = 0; i < np * 4 && pi < np; i++) { const a = R(7700 + i) * 6.283, d = I.R * prof(I, a) * (.78 + R(7800 + i) * .26), x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z); if (h < .02 || h > .7) continue;
       const sc = .6 + R(7900 + i) * 1.4; m4.compose(new THREE.Vector3(x, h + .02, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(R(8000 + i), R(8100 + i) * 6, 0)), new THREE.Vector3(sc, sc * .6, sc)); pb.setMatrixAt(pi++, m4); }
     pb.count = pi; g.add(pb);
-    for (let i = 0; i < (T === 'atoll' ? 4 : 12); i++) { const a = R(8200 + i) * 6.283, d = I.R * prof(I, a) * (1.04 + R(8300 + i) * .14), x = Math.cos(a) * d, z = Math.sin(a) * d, sc = .3 + R(8400 + i) * .6;
+    for (let i = 0; i < (I.gears ? 0 : T === 'atoll' ? 4 : 12); i++) { const a = R(8200 + i) * 6.283, d = I.R * prof(I, a) * (1.04 + R(8300 + i) * .14), x = Math.cos(a) * d, z = Math.sin(a) * d, sc = .3 + R(8400 + i) * .6;
       B.add(blob('rock', i % 6, { sy: .7 }), MM.rockV, x, -.1, z, R(8500 + i) * 6, sc * .8); } }
   // boulders, sea stacks, driftwood, loose stones and branches
   const nbo = T === 'rocky' ? cnt(8, 14) : cnt(3, 7);
   for (let i = 0; i < nbo; i++) { const s = spot(900 + i, -.4, 9, 9, 1.15); if (!s) continue; const sc = .35 + R(920 + i) * (T === 'rocky' ? .9 : .5);
     B.add(blob('rock', (i + 2) % 6, { sy: .72 }), MM.rockV, s.x, s.h + sc * .1, s.z, R(930 + i) * 6, sc * .85); if (sc > .5) solids.push({ x: s.x, z: s.z, r: sc * .9 }); }
   const keepClear = [I.trail && Math.atan2(I.trail.pts[0][1], I.trail.pts[0][0]), I.pier && I.pier.a].filter(v => v !== undefined && v !== false), angOff = (x, y) => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y)));
-  if (T === 'rocky' && !I.shape) for (let i = 0; i < cnt(1, 3); i++) { let a = R(950 + i) * 6.283; for (const c of keepClear) if (angOff(a, c) < .6) a = c + (a > c ? .9 : -.9); const d = I.R * prof(I, a) * (1.12 + R(960 + i) * .2), hh = 2 + R(970 + i) * 3.5, st = new THREE.CylinderGeometry(.5 + R(980 + i) * .4, .9 + R(990 + i) * .5, hh + 2, 8, 3);
+  if (T === 'rocky' && !I.gears) for (let i = 0; i < cnt(1, 3); i++) { let a = R(950 + i) * 6.283; for (const c of keepClear) if (angOff(a, c) < .6) a = c + (a > c ? .9 : -.9); const d = I.R * prof(I, a) * (1.12 + R(960 + i) * .2), hh = 2 + R(970 + i) * 3.5, st = new THREE.CylinderGeometry(.5 + R(980 + i) * .4, .9 + R(990 + i) * .5, hh + 2, 8, 3);
     const sp = st.attributes.position; for (let j = 0; j < sp.count; j++) { const k = 1 + (h2(j, i, 77) - .5) * .35; sp.setX(j, sp.getX(j) * k); sp.setZ(j, sp.getZ(j) * k); }
     B.add(blob('rock', i % 6, { sy: 2.1, sx: .8, det: 3 }), MM.rockV, Math.cos(a) * d, hh * .25, Math.sin(a) * d, R(995 + i) * 6, hh * .5 + .6); }
   for (let i = 0; i < 2; i++) { const s = spot(1000 + i, .1, .45, .6, 1.02); if (!s) continue; B.add(new THREE.CylinderGeometry(.09, .12, 1.4 + R(1010 + i), 6).rotateZ(Math.PI / 2), MM.drift, s.x, s.h + .08, s.z, R(1020 + i) * 6); }
@@ -501,16 +567,17 @@ export function buildIsle(I) {
     B.add(new THREE.BoxGeometry(2.8, 1.6, 2.2), MM.stone, cx, hy - .78, cz, ry);
     const hs = house({ w: 3.2, d: 2.4, h: 1.8, rh: 1.0, x: cx, y: hy, z: cz, ry: -ca + Math.PI / 2, door: .7, windows: [[-.8, 1.05]], roof: 'roof2', wall: 'wall2' }); hs.scale.setScalar(.8); g.add(hs);
     solids.push({ x: lx, z: lz, r: 2.2 }, { x: cx, z: cz, r: 1.5 });
-    for (let k = 0; k < 28; k++) { const a = k / 28 * 6.283; if (Math.abs(Math.atan2(Math.sin(a - I.lp.a), Math.cos(a - I.lp.a))) < .32) continue; const wx = lx + Math.cos(a) * 5.4, wz = lz + Math.sin(a) * 5.4;
+    if (!I.gears) for (let k = 0; k < 28; k++) { const a = k / 28 * 6.283; if (Math.abs(Math.atan2(Math.sin(a - I.lp.a), Math.cos(a - I.lp.a))) < .32) continue; const wx = lx + Math.cos(a) * 5.4, wz = lz + Math.sin(a) * 5.4;
       B.add(new THREE.BoxGeometry(1.25, .5, .32), MM.stone, wx, H(wx, wz) + .2, wz, -a + Math.PI / 2); }
     if (I.pier) { const { a, e } = I.pier, e1 = e + 3.2; for (let d = e - .6; d < e1; d += .42) B.add(new THREE.BoxGeometry(.36, .08, 1.4), MM.wood, Math.cos(a) * d, Math.max(.5, H(Math.cos(a) * d, Math.sin(a) * d) + .08), Math.sin(a) * d, -a);
       for (let d = e + .3; d < e1; d += 1.5) for (const sgn of [-1, 1]) B.add(new THREE.CylinderGeometry(.07, .07, 1.6, 5), MM.wood, Math.cos(a) * d - Math.sin(a) * .62 * sgn, -.25, Math.sin(a) * d + Math.cos(a) * .62 * sgn); }
     const p = new THREE.Vector3(I.x + lx, gy + 1.72, I.z + lz);
     const gl = glow('#fff2c4', 4.5, 1.2); gl.position.set(lx, gy + 1.72, lz); gl.material.depthTest = false; gl.renderOrder = 5; g.add(gl);
-    let fxm = null; if (I.big) { lens.material = lens.material.clone(); const ia = I.lp.a + Math.PI + .5; fxm = buildPart(I.big, B, g, H, MM, lx + Math.cos(ia) * 10, lz + Math.sin(ia) * 10, ia, solids); }
+    let fxm = null; if (I.big) { lens.material = lens.material.clone(); const ia = I.lp.a + Math.PI + .5; fxm = I.gears ? buildPart(I.big, B, g, H, MM, I.gears.part.x, I.gears.part.z, Math.atan2(I.gears.part.z, I.gears.part.x) + Math.PI / 2, solids, 0, true) : buildPart(I.big, B, g, H, MM, lx + Math.cos(ia) * 10, lz + Math.sin(ia) * 10, ia, solids); }
     lh = { p, bm: I.big ? beamCard(130, 1.1, 18, '#ffe6a8', { k: .6, fall: 1.1 }) : beamCard(75, .9, 13, '#fff0c8', { k: .45, fall: 1.2 }), ph: h2(I.cx, I.cz, 19) * 6, vane, lens, gl, big: !!I.big, on: true, p0y: p.y, fx: fxm };
   }
   if (I.goal) buildGoal(B, g, H, MM, solids);
+  if (I.gears) buildGears(I, g, solids);
   B.build(g);
   // gatherables: small separate meshes so they can be picked
   for (const it of gather) { let m;

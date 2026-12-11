@@ -91,10 +91,7 @@ export function sea(size = 600, o = {}) {
         // island shores: the same wobbly coastline as the beach mesh → shallows, surf lines rolling in, foam at the sand
         float dS = 99.;
         for (int j = 0; j < 4; j++) { vec4 I = isl[j]; if (I.z <= 0.) continue; vec2 d = P - I.xy; float a = atan(d.y, d.x); vec4 ph = isp[j];
-          float pr = 1. + .12 * sin(3. * a + ph.x) + .08 * sin(5. * a + ph.y) + .05 * sin(9. * a + ph.z);
-          if (ph.w > 5.) { float u = (a - (ph.w - 10.)) * 18. / 6.2832 + .5, k = mod(floor(u), 18.), f = fract(u), tt = clamp((.4 - abs(f - .5)) / .07, 0., 1.);   // the gear island (isle.js gearProf)
-            pr = .78 + .22 * tt * tt * (3. - 2. * tt) * ((k == 5. || k == 12.) ? .3 : 1.) + .012 * sin(23. * a + ph.x) + .008 * sin(41. * a + ph.y); }
-          dS = min(dS, length(d) - I.z * pr); }
+          dS = min(dS, length(d) - I.z * (1. + .12 * sin(3. * a + ph.x) + .08 * sin(5. * a + ph.y) + .05 * sin(9. * a + ph.z))); }
         float sPh = fract(t * .16 + n(P * .25) * .35), surf = step(abs(dS - (1. - sPh) * 3.4), .07 + sPh * .05) * sPh * step(.35, n(P * 3. + t * .2)) * step(0., dS);
         float sFoam = step(dS, .18 + .3 * lapN) * step(.4, n(P * 5. + t * .8)) * step(-.4, dS);
         // reflected light: vertical streaks stretched along the "light → camera" direction, broken up by the ripples
