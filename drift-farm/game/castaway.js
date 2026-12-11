@@ -4,7 +4,7 @@
 // 3D라서 방향은 update(dt, heading, t)로 정한다. walk(0..1)를 주면 걷는 동작.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { PX, ramp, hex, texOf, blob } from './px.js';
+import { PX, ramp, hex, h2, texOf, blob } from './px.js';
 
 export const SPX = 1 / 30;
 const C = {
@@ -35,6 +35,16 @@ function textures() {
 
 const box = (w, h, d, m, x = 0, y = 0, z = 0, r) => { const me = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r ?? Math.min(w, h, d) * .32), m); me.position.set(x, y, z); me.castShadow = true; return me; };
 
+// 한 덩어리로 이어진 긴 소매/바지: 원통 하나를 관절(py)에서 셰이더로 구부린다. 마디·이음선이 없다.
+const limbMat = (map, color, u) => { const m = rim(new THREE.MeshStandardMaterial({ map, color, roughness: .85 })), prev = m.onBeforeCompile;
+  m.onBeforeCompile = sh => { prev(sh); Object.assign(sh.uniforms, u); sh.vertexShader = BEND_HEAD + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + BEND_N).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + BEND_P); }; return m; };
+const BEND_HEAD = 'uniform float uBend; uniform float uPy;\n';
+const BEND_N = 'float bw_ = smoothstep(uPy + .05, uPy - .05, position.y), ba_ = uBend * bw_, cs_ = cos(ba_), sn_ = sin(ba_); mat3 R_ = mat3(1., 0., 0., 0., cs_, sn_, 0., -sn_, cs_); objectNormal = R_ * objectNormal;';
+const BEND_P = 'transformed = vec3(0., uPy, 0.) + R_ * (transformed - vec3(0., uPy, 0.));';
+const limb = (r0, r1, y0, y1, py, map, color) => { const u = { uBend: { value: 0 }, uPy: { value: py } }, g = new THREE.CylinderGeometry(r0, r1, y0 - y1, 18, 44); g.translate(0, (y0 + y1) / 2, 0);
+  const me = new THREE.Mesh(g, limbMat(map, color, u)); me.castShadow = true; me.userData.u = u; me.visible = false;
+  const om = new THREE.MeshBasicMaterial({ color: '#1a1016', side: THREE.BackSide }); om.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); sh.vertexShader = BEND_HEAD + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vec3 objectNormal = normal;\n' + BEND_N + '\n' + BEND_P + '\n transformed += normalize(objectNormal) * .013;'); };
+  const ol = new THREE.Mesh(g, om); ol.userData.outline = true; ol.userData.skip = true; me.add(ol); return me; };
 const cap = (r, len, m, x = 0, y = 0, z = 0) => { const me = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), m); me.position.set(x, y, z); me.castShadow = true; return me; };
 
 // 포즈: 관절 각도(라디안). sR/sL = 어깨 [앞뒤, 옆], eR/eL = 팔꿈치, hR/hL = 엉덩이, kR/kL = 무릎, tw = 상체 비틀기, lean = 앞숙임
@@ -46,15 +56,15 @@ const POSES = {
 };
 
 export function makeCastaway() {
+  const FAB = (() => { const p = new PX(8, 8); p.fill((x, y) => C.shirt(.6 + (h2(x, y, 3) - .5) * .12, x, y)); return texOf(p.done()); })();
   const M = textures(), root = new THREE.Group(), body = new THREE.Group(); root.add(body); root.userData.char = 'hero';
   // 다리 (엉덩이 피벗 y=.74)
   const leg = sx => { const hip = new THREE.Group(); hip.position.set(sx * .085, .74, 0); body.add(hip);
     const shortP = box(.16, .32, .18, M.shorts, 0, -.15, 0); hip.add(shortP);                          // 반바지
     const knee = new THREE.Group(); knee.position.set(0, -.3, 0); hip.add(knee);
     knee.add(cap(.064, .3, M.skin, 0, -.15, 0)); knee.add(box(.15, .09, .15, M.shoe, 0, -.35, 0, .04)); knee.add(box(.14, .09, .23, M.shoe, 0, -.385, .045, .04));
-    // 긴바지: 허벅지 · 무릎 구 · 정강이를 같은 굵기로 겹쳐 한 벌처럼 이어진다(윤곽선도 끊기지 않는다)
-    const P = .082, lng = [cap(P, .16, M.shorts, 0, -.15, 0), new THREE.Mesh(new THREE.SphereGeometry(P, 16, 12), M.shorts), cap(P, .2, M.shorts, 0, -.15, 0)];
-    lng[0].parent || hip.add(lng[0]); lng[1].castShadow = true; knee.add(lng[1], lng[2]); lng.forEach(m => { m.visible = false; }); return { hip, knee, lng, shortP }; };
+    const L = limb(.086, .074, .03, -.62, -.3, FAB, C.shorts); hip.add(L); const lng = [L];
+    return { hip, knee, lng, shortP }; };
   const LR = leg(-1), LL = leg(1);
   // 상체 (허리 피벗)
   const waist = new THREE.Group(); waist.position.set(0, .74, 0); body.add(waist);
@@ -80,9 +90,8 @@ export function makeCastaway() {
     const sleeve = box(.15, .26, .15, M.shirt, 0, -.09, 0); sh.add(sleeve);                              // 걷은 소매
     const el = new THREE.Group(); el.position.set(0, -.2, 0); sh.add(el);
     el.add(cap(.054, .17, M.skin, 0, -.12, 0)); const cuff = box(.15, .09, .15, M.shirt, 0, -.01, 0, .04); el.add(cuff);
-    // 긴팔: 어깨 · 팔꿈치 구 · 팔뚝을 같은 굵기로 겹쳐 한 벌처럼 이어진다
-    const SL = .074, lng = [cap(SL, .12, M.shirt, 0, -.09, 0), new THREE.Mesh(new THREE.SphereGeometry(SL, 16, 12), M.shirt), cap(SL, .1, M.shirt, 0, -.11, 0)];
-    sh.add(lng[0]); lng[1].castShadow = true; el.add(lng[1], lng[2]); lng.forEach(m => { m.visible = false; }); const hand = new THREE.Mesh(new THREE.SphereGeometry(.066, 16, 12), M.skin); hand.position.set(0, -.235, 0.005); hand.scale.set(1, 1.15, .95); hand.castShadow = true; el.add(hand); return { sh, el, hand, cuff, lng, sleeve }; };
+    const lng = [limb(.076, .066, .05, -.41, -.2, FAB, '#ffffff')]; sh.add(lng[0]);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(.066, 16, 12), M.skin); hand.position.set(0, -.235, 0.005); hand.scale.set(1, 1.15, .95); hand.castShadow = true; el.add(hand); return { sh, el, hand, cuff, lng, sleeve }; };
   const AR = arm(-1), AL = arm(1);   // 오른팔(-x 쪽)이 던지는 팔
   // 옷 바꾸기 준비: 기본은 반팔·반바지. 소매/바지 길이와 색만 바꾼다(나중에 옷 종류·무늬를 늘릴 자리).
   const outfit = { top: { sleeve: 'short', color: '#ffffff' }, bottom: { length: 'short', color: C.shorts } };
@@ -90,8 +99,8 @@ export function makeCastaway() {
     const ls = outfit.top.sleeve === 'long', lp = outfit.bottom.length === 'long';
     for (const a of [AR, AL]) { a.lng.forEach(m => { m.visible = ls; }); a.cuff.visible = a.sleeve.visible = !ls; }
     for (const l of [LR, LL]) { l.lng.forEach(m => { m.visible = lp; }); l.shortP.visible = !lp; }
-    M.shirt.color.set(outfit.top.color); M.shorts.color.set(outfit.bottom.color); };
-  body.traverse(o => { if (o.isMesh && o.castShadow) { const ol = new THREE.Mesh(o.geometry, OUTLINE); ol.userData.outline = true; o.add(ol); } });
+    M.shirt.color.set(outfit.top.color); for (const a of [AR, AL]) a.lng[0].material.color.set(outfit.top.color); for (const l of [LR, LL]) l.lng[0].material.color.set(outfit.bottom.color); M.shorts.color.set(outfit.bottom.color); };
+  body.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.u) { const ol = new THREE.Mesh(o.geometry, OUTLINE); ol.userData.outline = true; o.add(ol); } });
   const sh = blob(.42, .55); sh.position.y = .015; root.add(sh);
 
   const cur = { sR: [0, 0], sL: [0, 0], eR: 0, eL: 0, hR: 0, hL: 0, kR: 0, kL: 0, tw: 0, lean: 0, bob: 0 };
@@ -111,8 +120,8 @@ export function makeCastaway() {
         tw: g(target.tw) + s * .12, lean: g(target.lean) + w * .1, bob: g(target.bob) + Math.abs(Math.cos(ph)) * .03 * w + Math.sin(t * 2.2) * .006 };
       for (const key of ['eR', 'eL', 'hR', 'hL', 'kR', 'kL', 'tw', 'lean', 'bob']) cur[key] += (T[key] - cur[key]) * k;
       for (const key of ['sR', 'sL']) { cur[key][0] += (T[key][0] - cur[key][0]) * k; cur[key][1] += (T[key][1] - cur[key][1]) * k; }
-      AR.sh.rotation.set(-cur.sR[0], 0, cur.sR[1]); AL.sh.rotation.set(-cur.sL[0], 0, cur.sL[1]); AR.el.rotation.x = cur.eR; AL.el.rotation.x = cur.eL;
-      LR.hip.rotation.x = -cur.hR; LL.hip.rotation.x = -cur.hL; LR.knee.rotation.x = cur.kR; LL.knee.rotation.x = cur.kL;
+      AR.sh.rotation.set(-cur.sR[0], 0, cur.sR[1]); AL.sh.rotation.set(-cur.sL[0], 0, cur.sL[1]); AR.el.rotation.x = cur.eR; AL.el.rotation.x = cur.eL; AR.lng[0].userData.u.uBend.value = cur.eR; AL.lng[0].userData.u.uBend.value = cur.eL;
+      LR.hip.rotation.x = -cur.hR; LL.hip.rotation.x = -cur.hL; LR.knee.rotation.x = cur.kR; LL.knee.rotation.x = cur.kL; LR.lng[0].userData.u.uBend.value = cur.kR; LL.lng[0].userData.u.uBend.value = cur.kL;
       waist.rotation.set(cur.lean, cur.tw, 0); body.position.y = cur.bob; neck.rotation.y = -cur.tw * .6;
       tail.rotation.set(-.3 - Math.sin(t * 7) * .15 - w * .3, 0, Math.sin(t * 5) * .1);
       blinkT -= dt; if (name !== 'blink' && blinkT < 0) { head.material[4] = blinkT > -.12 ? M.faceB : M.face; if (blinkT < -.12) blinkT = 2.5 + (Math.sin(t * 13.7) * .5 + .5) * 2.5; }
