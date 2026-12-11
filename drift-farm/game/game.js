@@ -124,6 +124,10 @@ const oar = new THREE.Group(); oar.position.set(-.35, .2, -1.45); raft.add(oar);
 oar.add(mesh(new THREE.CylinderGeometry(.035, .035, 2.0, 5).rotateX(Math.PI / 2).translate(0, 0, -1.0), logM));
 oar.add(mesh(new THREE.BoxGeometry(.05, .26, .5).translate(0, -.05, -2.0), deckM[1]));
 oar.rotation.x = .38; oar.visible = false;
+// 표류 중 앉아서 젓는 노 한 쌍: 노걸이(양 옆)에 걸려 손잡이는 후프 손 앞, 날은 바깥 물속으로. 젓는 박자는 후프 팔과 같다(hero.reach)
+const rowOars = [-1, 1].map(sd => { const w = new THREE.Group(), g = new THREE.Group(); w.add(g); w.position.set(sd * 1.38, .42, .4); if (sd < 0) g.scale.x = -1;
+  g.add(mesh(new THREE.CylinderGeometry(.03, .03, 2.35, 6).rotateZ(Math.PI / 2).translate(.125, 0, 0), logM)); g.add(mesh(new THREE.BoxGeometry(.55, .035, .22).translate(1.05, -.03, 0), deckM[1])); g.add(mesh(new THREE.CylinderGeometry(.045, .045, .2, 6).rotateZ(Math.PI / 2).translate(-.95, 0, 0), deckM[1]));
+  const post = mesh(new THREE.CylinderGeometry(.035, .045, .3, 6).translate(sd * 1.38, .27, .4), logM); raft.add(post, w); w.visible = post.visible = false; w.userData.post = post; w.userData.sd = sd; return w; });
 // water washing over the deck: thin film that creeps in from one side, sometimes all the way to the middle, and leaves wet planks behind
 const washU = { t: { value: 0 }, lvl: { value: 0 }, dir: { value: new THREE.Vector2(0, 1) }, lap: { value: .1 }, wet: { value: 0 }, hs: { value: new THREE.Vector2(1.5, 1.5) },
   wc: { value: new THREE.Color('#2c2868') }, fc: { value: new THREE.Color('#bdb2e6') } };
@@ -531,7 +535,7 @@ function frame(now) {
     for (let i = 0; i < P.count; i++) { const x = sailBase[i * 3], y = sailBase[i * 3 + 1], u = x / .95, v = -y / 2.2;
       P.setZ(i, (1 - u * u) * (.15 + .4 * fillK) * Math.sin(Math.PI * Math.min(1, v + .1)) + Math.sin(t * 9 + x * 3 + y * 2) * .03 * (1 - fillK * .6)); }
     P.needsUpdate = true; sailGeo.computeVertexNormals(); }
-  if (VIEW.fp && !(SV && SV.ph !== 'up')) { const hp = hero.root.position, ey = hp.y + 1.42, cp = Math.cos(VIEW.pitch);
+  if (VIEW.fp && !(SV && SV.ph !== 'up')) { const hp = hero.root.position, ey = hp.y + 1.42 - .6 * hero.sit, cp = Math.cos(VIEW.pitch);
     camera.position.set(hp.x, ey, hp.z); camera.lookAt(hp.x - Math.sin(YAW.a) * cp, ey + Math.sin(VIEW.pitch), hp.z - Math.cos(YAW.a) * cp);
     const fv = Math.max(22, Math.min(95, 70 / VIEW.zoom)); if (Math.abs(camera.fov - fv) > .05) { camera.fov = fv; camera.updateProjectionMatrix(); } }
   hero.mesh.visible = !VIEW.fp;
@@ -549,21 +553,25 @@ function frame(now) {
   const sw = Math.sin(t * 2.1) * (.04 + fastK * .08) + S.turn * .3 * mode; lampBox.position.set(.7 + sw, 1.82 - Math.abs(sw) * .3, -1.15 + Math.cos(t * 1.7) * .03 + fastK * .08); lampG.position.copy(lampBox.position);
   const fk = flick(t, 2); lampBox.getWorldPosition(_w);
   lampL.position.copy(_w).addScaledVector(_v.copy(camera.position).sub(_w).setY(0).normalize(), .45); lampL.intensity = 6 * fk; lampG.material.opacity = .75 + .25 * fk;
-  const om = ss01(mode); _v.set(.15 - om * .25, .04, .35 - om * 1.3).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.hd);   // at the steering oar when sailing
+  const om = ss01(mode); _v.set(-.07 * om, .04, .1 - om * .65).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.hd);   // 표류: 갑판 가운데 앉기 · 항해: 돛대 옆에 서기
   if (onFoot && F.swim && F.walk > .3 && Math.floor(t * 6) !== Math.floor((t - dt) * 6)) { const i = wake.i++ % 80; wake.x[i] = F.x; wake.z[i] = F.z; wake.b[i] = t; }
   if (onFoot) { const onR = onRaftAt(F.x, F.z); F.y = SV && SV.top ? SV.y : onR ? raft.position.y + .08 : F.swim ? -.78 + Math.sin(t * 2.2) * .05 : Math.max(groundAt(F.x, F.z).h, -.62); /* swimming: only head and shoulders above water */ hero.root.position.set(F.x, F.y + (F.walk > .3 ? Math.abs(Math.sin(t * 9)) * .04 : 0), F.z); }
   else { hero.root.position.set(S.x + _v.x, -.06 + bob + .04, S.z + _v.z); F.x = hero.root.position.x; F.z = hero.root.position.z; }
   const nt = clock - N.t0;
   let f = onFoot && F.walk > .3 ? (Math.floor(t * 9) % 2 ? 'idle1' : 'idle0') : sp > 1 ? (Math.floor(t * 4) % 2 ? 'idle1' : 'idle0') : (Math.floor(t * 1.6) % 2 ? 'idle1' : 'idle0');
   if (N.st === 'fly') f = nt < .12 ? 'wind' : nt < .3 ? 'throw' : 'follow'; else if (N.st !== 'idle') f = 'follow';
-  hero.frame(f); hero.walk = onFoot ? F.walk : 0;
+  const rowing = !onFoot && N.st === 'idle' && mode < .5, sailPose = !onFoot && N.st === 'idle' && mode >= .5;
+  if (rowing) f = 'row'; else if (sailPose) f = 'sail';
+  hero.frame(f); hero.walk = onFoot ? F.walk : 0; hero.rowT = t;
   { const hp = hero.root.position; let want;   // 3D 후프가 바라볼 방향: 그물 던지는 곳 > 걷는 방향 > 항해 중엔 뱃머리 > 그 밖엔 카메라 쪽 3/4
     if (N.st !== 'idle') want = Math.atan2(N.to.x - hp.x, N.to.z - hp.z);
     else if (onFoot && F.walk > .3) want = Math.atan2(F.vx, F.vz);
     else if (onFoot) want = hero.heading;
-    else if (mode > .5) want = S.hd;
+    else if (mode > .5 || rowing) want = S.hd;
     else want = YAW.a + .55;
-    hero.update(dt, want, t); }
+    hero.update(dt, want, t);
+    for (const w of rowOars) { const on = rowing && hero.sit > .5; w.visible = w.userData.post.visible = on; if (!on) continue; const rc = hero.reach, sd = w.userData.sd;
+      w.rotation.y = sd * (rc - .5) * .23; w.rotation.z = sd * Math.max(0, Math.cos(t * 2.2)) * .1; } }
   fill.position.set(hero.root.position.x + .5, 1.6, hero.root.position.z + 2.2);
   sprouts.forEach((s, i) => { s.rotation.z = Math.sin(t * 2 + i) * .06; });
 
