@@ -1,0 +1,4 @@
+825c825
+<     SEA.u.isl.value.forEach((v, i) => { const e = near4[i]; if (!e) return v.set(0, 0, 0, 0); const I = e[0].I; v.set(I.x, I.z, I.R, 0); SEA.u.isp.value[i].set(I.ph[0], I.ph[1], I.ph[2], 0); });
+---
+>     SEA.u.isl.value.forEach((v, i) => { const e = near4[i]; if (!e) return v.set(0, 0, 0, 0); const I = e[0].I; v.set(I.x, I.z, I.R, 0); SEA.u.isp.value[i].set(I.ph[0], I.ph[1], I.ph[2], I.shape === 'gear' ? 10 + I.gph : 0); });
