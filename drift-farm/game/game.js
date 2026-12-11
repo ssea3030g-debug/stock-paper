@@ -15,15 +15,18 @@ const $ = id => document.getElementById(id);
 const cv = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-let HQ = true;
-try { HQ = localStorage.getItem('drift-q') !== 'low'; } catch (e) {}
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// 화질: 2 = 최고(기기 해상도·MSAA 계단 제거·부드러운 그림자), 1 = 고화질, 0 = 가볍게
+let Q = 2;
+try { const q = localStorage.getItem('drift-q'); Q = q === 'low' ? 0 : q === 'high' ? 1 : 2; } catch (e) {}
+let HQ = Q > 0;
 const camera = new THREE.PerspectiveCamera(50, 1, .3, 900);
 let composer = null, bloom = null, INTRO = null;
 function resize() {
-  const w = innerWidth, h = innerHeight, cine = INTRO && (INTRO.active || INTRO.starting), target = cine ? 1e9 : HQ ? 960 : 400, pr = Math.max(.4, Math.min(devicePixelRatio, 2, target / w));
+  const w = innerWidth, h = innerHeight, cine = INTRO && (INTRO.active || INTRO.starting), target = cine || Q === 2 ? 1e9 : Q === 1 ? 960 : 400, pr = Math.max(.4, Math.min(devicePixelRatio, 2, target / w));
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h;
-  if (composer) { composer.setPixelRatio(pr); composer.setSize(w, h); bloom.enabled = HQ; }
+  if (composer) { const smp = Q === 2 ? 4 : 0; for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== smp) { rt.samples = smp; rt.dispose(); }
+    composer.setPixelRatio(pr); composer.setSize(w, h); bloom.enabled = HQ; }
   if (INTRO) INTRO.resize(w, h, pr);
   camera.fov = w / h < .8 ? 56 : 42; camera.updateProjectionMatrix();
 }
@@ -34,11 +37,11 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#3b2f5e', .011);
 const SK = sky({ top: '#0f0c26', mid: '#3a2c62', hor: '#c9746a', moonDir: new THREE.Vector3(.5, .22, -1), moonCol: '#ffd0e0', moonI: .55 }); scene.add(SK.mesh);
 const key = new THREE.DirectionalLight('#a99be0', 1.0); key.castShadow = true;
-key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 90 }); key.shadow.bias = -.0008; key.shadow.normalBias = .03;
+key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 3; Object.assign(key.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 90 }); key.shadow.bias = -.0008; key.shadow.normalBias = .03;
 scene.add(key, key.target, new THREE.HemisphereLight('#6a5aa0', '#120c20', 1.1));
 const front = new THREE.DirectionalLight('#e8b8d0', .7); scene.add(front, front.target);   // 노을빛 앞쪽 보조광: 카메라 쪽 면(섬의 앞면)이 검게 죽지 않게
 // final pass: bloom (high quality only) + tone mapping and sRGB for every material, the sea and sky shaders included
-composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
+composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })); composer.addPass(new RenderPass(scene, camera));
 bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .7, .82); composer.addPass(bloom); composer.addPass(new OutputPass());
 resize();
 const SEA = sea(700, { ppm: 10, deep: '#0d0a26', shallow: '#2b2554', crest: '#8a78b8', foam: '#cfc6ee' }); scene.add(SEA.mesh);
@@ -344,8 +347,9 @@ const sfx = {
 let muted = false, started = false;
 $('view').addEventListener('click', () => setFP(!VIEW.fp));
 $('mute').addEventListener('click', () => { muted = !muted; $('mute').textContent = muted ? '소리 끔' : '소리 켬'; if (seaGain) seaGain.gain.value = muted ? 0 : .25; });
-$('qual').addEventListener('click', () => { HQ = !HQ; $('qual').textContent = HQ ? '고화질' : '가볍게'; key.castShadow = HQ; try { localStorage.setItem('drift-q', HQ ? 'high' : 'low'); } catch (e) {} resize(); });
-$('qual').textContent = HQ ? '고화질' : '가볍게'; key.castShadow = HQ;
+const QN = ['가볍게', '고화질', '최고'];
+$('qual').addEventListener('click', () => { Q = (Q + 2) % 3; HQ = Q > 0; $('qual').textContent = QN[Q]; key.castShadow = HQ; try { localStorage.setItem('drift-q', ['low', 'high', 'ultra'][Q]); } catch (e) {} resize(); });
+$('qual').textContent = QN[Q]; key.castShadow = HQ;
 const beginGame = () => { started = true; sfx.start(); resize(); };
 $('start').addEventListener('click', () => {
   $('start').classList.add('gone');

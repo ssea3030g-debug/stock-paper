@@ -33,7 +33,7 @@ export function createIntro(ctx) {
   // ───────── 씬 구성 (첫 탭 때 한 번) ─────────
   async function build() {
     sc = new THREE.Scene(); sc.background = new THREE.Color('#05040c');
-    comp = new EffectComposer(renderer); comp.addPass(new RenderPass(sc, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .75, .65, .78); comp.addPass(bloom); comp.addPass(new OutputPass());
+    comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })); comp.addPass(new RenderPass(sc, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .75, .65, .78); comp.addPass(bloom); comp.addPass(new OutputPass());
     I.resize(innerWidth, innerHeight, renderer.getPixelRatio());
     const sk = stars(900, 5, { px: 1.6 }); sc.add(sk); I.stars = sk;
 
