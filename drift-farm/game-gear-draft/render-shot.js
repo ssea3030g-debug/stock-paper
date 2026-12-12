@@ -8,7 +8,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   const out = process.argv[2] || '/tmp/shot', LH = +(process.argv[3] || 3);
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const pg = await b.newPage({ viewport: { width: 1280, height: 600 }, deviceScaleFactor: +(process.env.DSF || 1) });
-  pg.on('pageerror', e => console.log('ERR', e.message)); pg.on('console', m => { if (m.type() === 'error') console.log('CONSOLE', m.text()); });
+  pg.on('pageerror', e => console.log('ERR', e.message)); pg.on('console', m => { if (m.type() === 'error') console.log('CONSOLE', m.text().slice(0, 3000)); });
   await pg.goto('http://localhost:8123/?seed=7&skipintro', { waitUntil: 'load' });
   await pg.waitForTimeout(5000);
   await pg.click('#start .go').catch(e => console.log('noclick', e.message));
