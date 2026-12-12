@@ -53,6 +53,10 @@ const POSES = {
   wind: { sR: [2.4, -.3], eR: -.9, sL: [-.5, .2], tw: .55, lean: -.08, hR: -.15, kR: .2 },
   throw: { sR: [-2.5, -.15], eR: -.15, sL: [.6, .25], tw: -.5, lean: .16, hR: .35, hL: -.25, kL: .3 },
   follow: { sR: [-1.25, -.05], eR: -.1, sL: [.35, .2], tw: -.25, lean: .1 },
+  // 표류: 앉아서 노 젓기(팔 동작은 update에서 rowT로 계산). 다리는 앞으로 뻗는다
+  row: { sit: 1, hR: 1.45, hL: 1.45, kR: .1, kL: .1, lean: .1 },
+  // 항해: 돛대를 한 손(왼손, +x쪽)으로 잡고 다른 손은 줄을 쥔 채 바람을 받아 뒤로 살짝 기댄다
+  sail: { sL: [.15, 1.38], eL: -.2, sR: [.95, -.3], eR: -.95, lean: -.1, tw: -.18, hR: .3, hL: -.18, kL: .12 },
 };
 
 export function makeCastaway() {
@@ -103,26 +107,31 @@ export function makeCastaway() {
   body.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.u) { const ol = new THREE.Mesh(o.geometry, OUTLINE); ol.userData.outline = true; o.add(ol); } });
   const sh = blob(.42, .55); sh.position.y = .015; root.add(sh);
 
-  const cur = { sR: [0, 0], sL: [0, 0], eR: 0, eL: 0, hR: 0, hL: 0, kR: 0, kL: 0, tw: 0, lean: 0, bob: 0 };
+  const cur = { sR: [0, 0], sL: [0, 0], eR: 0, eL: 0, hR: 0, hL: 0, kR: 0, kL: 0, tw: 0, lean: 0, bob: 0, sit: 0 };
   let target = POSES.idle0, name = 'idle0', ph = 0, blinkT = 0;
   const api = {
-    root, mesh: body, walk: 0, heading: 0, outfit, setOutfit,
+    root, mesh: body, walk: 0, heading: 0, outfit, setOutfit, rowT: 0, reach: .5, sit: 0,
     frame(n) { name = n; target = POSES[n] || POSES.idle0; head.material[4] = target.blink ? M.faceB : M.face; },
     face(cam) { api.heading = Math.atan2(cam.position.x - root.position.x, cam.position.z - root.position.z); root.rotation.y = api.heading; },
     // 방향(라디안, +z가 정면)으로 부드럽게 돌며 관절을 목표 포즈로 옮긴다
     update(dt, heading, t = 0) {
       if (heading !== undefined) { let d = heading - api.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); api.heading += d * Math.min(1, dt * 8); root.rotation.y = api.heading; }
-      const k = Math.min(1, dt * (name === 'throw' || name === 'wind' ? 22 : 10)), g = (v, d = 0) => v ?? d;
+      const k = Math.min(1, dt * (name === 'throw' || name === 'wind' || name === 'row' ? 22 : 10)), g = (v, d = 0) => v ?? d;
       const w = api.walk > .3 && !(name === 'wind' || name === 'throw' || name === 'follow') ? Math.min(1, api.walk / 2) : 0;
       ph += dt * (6 + api.walk * 2.2); const s = Math.sin(ph) * w;
       const T = { sR: [g(target.sR?.[0]) + s * .8, g(target.sR?.[1], -.05)], sL: [g(target.sL?.[0]) - s * .8, g(target.sL?.[1], .05)], eR: g(target.eR, -.12) - w * .3, eL: g(target.eL, -.12) - w * .3,
         hR: g(target.hR) - s * .75, hL: g(target.hL) + s * .75, kR: g(target.kR) + Math.max(0, Math.sin(ph)) * .9 * w, kL: g(target.kL) + Math.max(0, -Math.sin(ph)) * .9 * w,
         tw: g(target.tw) + s * .12, lean: g(target.lean) + w * .1, bob: g(target.bob) + Math.abs(Math.cos(ph)) * .03 * w + Math.sin(t * 2.2) * .006 };
+      if (name === 'row') {   // 노 젓는 한 주기: reach 1 = 팔을 앞으로 뻗음, 0 = 몸쪽으로 당김
+        const rc = .5 + .5 * Math.sin(api.rowT * 2.2); api.reach = rc; const L = (a, b, f) => a + (b - a) * f;
+        T.sR = [L(.45, 1.25, rc), -.12]; T.sL = [L(.45, 1.25, rc), .12]; T.eR = T.eL = L(-1.25, -.12, rc); T.lean = .02 + .2 * rc; }
+      if (name === 'sail') { T.sR[0] += Math.sin(t * 1.7) * .03; T.lean += Math.sin(t * 1.3) * .02; }
+      const sitT = g(target.sit); cur.sit += (sitT - cur.sit) * Math.min(1, dt * 6); api.sit = cur.sit;
       for (const key of ['eR', 'eL', 'hR', 'hL', 'kR', 'kL', 'tw', 'lean', 'bob']) cur[key] += (T[key] - cur[key]) * k;
       for (const key of ['sR', 'sL']) { cur[key][0] += (T[key][0] - cur[key][0]) * k; cur[key][1] += (T[key][1] - cur[key][1]) * k; }
       AR.sh.rotation.set(-cur.sR[0], 0, cur.sR[1]); AL.sh.rotation.set(-cur.sL[0], 0, cur.sL[1]); AR.el.rotation.x = cur.eR; AL.el.rotation.x = cur.eL; AR.lng[0].userData.u.uBend.value = cur.eR; AL.lng[0].userData.u.uBend.value = cur.eL;
       LR.hip.rotation.x = -cur.hR; LL.hip.rotation.x = -cur.hL; LR.knee.rotation.x = cur.kR; LL.knee.rotation.x = cur.kL; LR.lng[0].userData.u.uBend.value = cur.kR; LL.lng[0].userData.u.uBend.value = cur.kL;
-      waist.rotation.set(cur.lean, cur.tw, 0); body.position.y = cur.bob; neck.rotation.y = -cur.tw * .6;
+      waist.rotation.set(cur.lean, cur.tw, 0); body.position.y = cur.bob - .62 * cur.sit; neck.rotation.y = -cur.tw * .6;
       tail.rotation.set(-.3 - Math.sin(t * 7) * .15 - w * .3, 0, Math.sin(t * 5) * .1);
       blinkT -= dt; if (name !== 'blink' && blinkT < 0) { head.material[4] = blinkT > -.12 ? M.faceB : M.face; if (blinkT < -.12) blinkT = 2.5 + (Math.sin(t * 13.7) * .5 + .5) * 2.5; }
     },

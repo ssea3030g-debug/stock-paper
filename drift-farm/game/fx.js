@@ -36,6 +36,11 @@ export function stars(n = 600, seed = 3, o = {}) {
   const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = -9; return p;
 }
 
+// —— Swell: a few long Gerstner waves shared by the sea shader and the JS that floats things on it ——
+// [direction (rad), wavelength (m), share of the height, phase]. Speeds follow deep water: c = sqrt(g/k)
+export const WAVES = [[.32, 38, .30, 0], [.18, 24, .40, 1.7], [-.42, 15, .26, 4.1], [.95, 9.5, .15, 2.3], [-1.15, 6.2, .09, 5.2]];
+const WSUM = WAVES.reduce((a, w) => a + w[2], 0), SWQ = .85, SWA = .5;   // SWA: metres of height per unit of swell
+const W_ = WAVES.map(([a, L, s, f]) => { const k = 6.2832 / L; return { dx: Math.cos(a), dz: Math.sin(a), k, w: Math.sqrt(9.8 * k), s, f }; });
 // —— Sea surface: pixelated ripples + streaks of reflected light + glints of moonlight ——
 export function sea(size = 600, o = {}) {
   const N = 8;
@@ -44,13 +49,20 @@ export function sea(size = 600, o = {}) {
     crest: { value: new THREE.Color(o.crest ?? '#3a6286') }, camPos: { value: new THREE.Vector3() },
     lp: { value: [...Array(N)].map(() => new THREE.Vector3()) }, lc: { value: [...Array(N)].map(() => new THREE.Vector3()) }, nL: { value: 0 },
     fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, calm: { value: 0 }, bright: { value: 1 },
-    rp: { value: new THREE.Vector3(0, 0, 0) }, ra: { value: 0 }, rh: { value: new THREE.Vector2(0, 0) }, fl: { value: [...Array(6)].map(() => new THREE.Vector4(0, 0, 0, 0)) }, isl: { value: [...Array(4)].map(() => new THREE.Vector4(0, 0, 0, 0)) }, isp: { value: [...Array(4)].map(() => new THREE.Vector4(0, 0, 0, 0)) }, vd: { value: new THREE.Vector2(0, 1) }, spd: { value: 0 }, foamCol: { value: new THREE.Color(o.foam ?? '#d8d0f4') },
+    rp: { value: new THREE.Vector3(0, 0, 0) }, ra: { value: 0 }, rh: { value: new THREE.Vector2(0, 0) }, rk: { value: 1 }, fl: { value: [...Array(6)].map(() => new THREE.Vector4(0, 0, 0, 0)) }, isl: { value: [...Array(4)].map(() => new THREE.Vector4(0, 0, 0, 0)) }, isp: { value: [...Array(4)].map(() => new THREE.Vector4(0, 0, 0, 0)) }, vd: { value: new THREE.Vector2(0, 1) }, spd: { value: 0 }, sw: { value: .6 }, ldir: { value: new THREE.Vector3(.4, .7, .3) }, foamCol: { value: new THREE.Color(o.foam ?? '#d8d0f4') },
   };
   const m = new THREE.ShaderMaterial({
     uniforms: u,
-    vertexShader: `varying vec3 vW; varying float vFog; void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; vec4 mv = viewMatrix * w; vFog = -mv.z; gl_Position = projectionMatrix * mv; }`,
+    vertexShader: `varying vec3 vW; varying float vFog; uniform float t, sw; uniform vec4 isl[4]; uniform vec4 isp[4];
+      void main(){ vec4 w = modelMatrix * vec4(position,1.);
+        // swell lifts the whole surface; damped in the shallows around islands, short waves fade where the mesh gets coarse
+        float dS = 99.; for (int j = 0; j < 4; j++) { vec4 I = isl[j]; if (I.z <= 0.) continue; vec2 d = w.xz - I.xy; float an = atan(d.y, d.x); vec4 ph = isp[j];
+          dS = min(dS, length(d) - I.z * (1. + .12 * sin(3. * an + ph.x) + .08 * sin(5. * an + ph.y) + .05 * sin(9. * an + ph.z))); }
+        float A = sw * ${SWA.toFixed(2)} * (.3 + .7 * smoothstep(-2., 18., dS)); float dc = length(w.xz - (modelMatrix * vec4(0.,0.,0.,1.)).xz); vec3 D = vec3(0.); vec2 X = w.xz;
+        ${W_.map(w => `{ float lod = 1. - smoothstep(${(6.2832 / w.k * 5).toFixed(1)}, ${(6.2832 / w.k * 10).toFixed(1)}, dc); float ph = ${w.k.toFixed(5)} * dot(vec2(${w.dx.toFixed(5)}, ${w.dz.toFixed(5)}), X) - ${w.w.toFixed(5)} * t + ${w.f.toFixed(3)}; float a = A * ${w.s.toFixed(3)} * lod; D.y += a * sin(ph); D.xz += ${(SWQ / (w.k * WSUM * SWA * 1.6)).toFixed(4)} * a * ${w.k.toFixed(5)} * vec2(${w.dx.toFixed(5)}, ${w.dz.toFixed(5)}) * cos(ph); }`).join('\n        ')}
+        w.xyz += D; vW = w.xyz; vec4 mv = viewMatrix * w; vFog = -mv.z; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `
-      varying vec3 vW; varying float vFog; uniform float t, ppm, nL, fogDensity, calm, bright, ra, spd; uniform vec3 deep, shallow, crest, camPos, fogColor, rp, foamCol; uniform vec2 rh, vd; uniform vec4 fl[6]; uniform vec4 isl[4]; uniform vec4 isp[4]; uniform vec3 lp[${N}]; uniform vec3 lc[${N}];
+      varying vec3 vW; varying float vFog; uniform float t, ppm, nL, fogDensity, calm, bright, ra, spd, rk, sw; uniform vec3 ldir; uniform vec3 deep, shallow, crest, camPos, fogColor, rp, foamCol; uniform vec2 rh, vd; uniform vec4 fl[6]; uniform vec4 isl[4]; uniform vec4 isp[4]; uniform vec3 lp[${N}]; uniform vec3 lc[${N}];
       float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }   // sin-free hash: phone GPUs lose precision in sin() of big numbers and the noise breaks into squares
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
       float bayer(vec2 p){ vec2 q = mod(floor(p), 4.); int x = int(q.x), y = int(q.y); int i = y*4+x; float B[16]; B[0]=0.;B[1]=8.;B[2]=2.;B[3]=10.;B[4]=12.;B[5]=4.;B[6]=14.;B[7]=6.;B[8]=3.;B[9]=11.;B[10]=1.;B[11]=9.;B[12]=15.;B[13]=7.;B[14]=13.;B[15]=5.; for(int k=0;k<16;k++) if(k==i) return (B[k]+.5)/16.; return .5; }
@@ -70,8 +82,8 @@ export function sea(size = 600, o = {}) {
         vec3 col = mix(shallow, deep, smoothstep(10., 120., dist));
         float band = smoothstep(.62, .7, w) * amp; col = mix(col, crest, band * .55 * (1. - smoothstep(60., 220., dist)));
         // —— contact with floating things: shadowed water + a lapping foam rim (pixel-quantised like the rest) ——
-        vec2 rd = P - rp.xz; float rc = cos(ra), rs = sin(ra); vec2 q = abs(vec2(rc * rd.x - rs * rd.y, rs * rd.x + rc * rd.y)) - rh; float dR = length(max(q, 0.)) + min(max(q.x, q.y), 0.);
-        { vec2 rx = vW.xz - rp.xz; vec2 qx = abs(vec2(rc * rx.x - rs * rx.y, rs * rx.x + rc * rx.y)) - rh; if (max(qx.x, qx.y) < -.1) discard; }   // never draw the sea through the deck: water on deck is the wash film's job
+        vec2 rd = P - rp.xz; float rc = cos(ra), rs = sin(ra); float rr2 = rk > .5 ? 0. : rh.x * .92; vec2 q = abs(vec2(rc * rd.x - rs * rd.y, rs * rd.x + rc * rd.y)) - (rh - rr2); float dR = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - rr2;   // 뗏목은 네모, 선체는 끝이 둥근 캡슐 둘레
+        { vec2 rx = vW.xz - rp.xz; vec2 qx = abs(vec2(rc * rx.x - rs * rx.y, rs * rx.x + rc * rx.y)) - rh; if (rk > .5 && max(qx.x, qx.y) < -.1) discard; }   // never draw the sea through the deck: water on deck is the wash film's job
         // floating debris: a shaded contact patch and thin ripple rings that spread and fade (no white blotches)
         float dC = 99., ring = 0.;
         for (int j = 0; j < 6; j++) { vec4 F = fl[j]; if (F.z <= 0.) continue; float d = length(P - F.xy) - F.z; dC = min(dC, d);
@@ -111,8 +123,8 @@ export function sea(size = 600, o = {}) {
         float far = smoothstep(25., 110., dist);
         int k = w < .4 ? 1 : w < .7 ? 2 : 3;
         if (far > .5 && k == 3) k = 2;
-        float sw = dS + (n(P * 1.3 + t * .1) - .5) * 1.2;
-        if (sw < 1.6) k += 1;                     // shallows step lighter toward the beach
+        float shw = dS + (n(P * 1.3 + t * .1) - .5) * 1.2;
+        if (shw < 1.6) k += 1;                     // shallows step lighter toward the beach
         k = k > 3 ? 3 : k;
         float ddw = min(dR, dC + .55) + (n(P * 2.2 + vec2(t * .3, 0.)) - .5) * .5;              // wobbly edge, so the shade follows the ripples
         if (ddw < .8 && dd > -.05) k -= 1;                                     // the raft's shade on the water
@@ -125,6 +137,26 @@ export function sea(size = 600, o = {}) {
         qc = mix(qc, mix(R4, foamCol, .3), wake * step(-.02, dd));
         qc = mix(qc, vec3(.17, .3, .4), .2 * (1. - smoothstep(0., 4., dS)));   // a hint of teal in the shallows
         qc = mix(qc, R4, surf * .75); qc = mix(qc, mix(R4, foamCol, .45), sFoam * .85);
+        // —— swell: the same waves as the vertex lift, evaluated on the pixel grid so the light and foam stay crisp ——
+        if (sw > .01) {
+          float A = sw * ${SWA.toFixed(2)} * (.3 + .7 * smoothstep(-2., 18., dS)); float hh = 0., gx = 0., gz = 0., jac = 0.;
+          ${W_.map(w => `{ float ph = ${w.k.toFixed(5)} * dot(vec2(${w.dx.toFixed(5)}, ${w.dz.toFixed(5)}), P) - ${w.w.toFixed(5)} * t + ${w.f.toFixed(3)}; float a = A * ${w.s.toFixed(3)}; float s = sin(ph), c = cos(ph); hh += a * s; gx += a * ${w.k.toFixed(5)} * c * ${w.dx.toFixed(5)}; gz += a * ${w.k.toFixed(5)} * c * ${w.dz.toFixed(5)}; jac += a * ${w.k.toFixed(5)} * s; }`).join('\n          ')}
+          vec3 nw = normalize(vec3(-gx, 1., -gz)); float hN = hh / (A * ${WSUM.toFixed(3)} + 1e-4);    // -1 trough … 1 crest
+          vec3 L = normalize(vec3(ldir.x, max(ldir.y, .25), ldir.z)); float sl = (dot(nw, L) - dot(vec3(0., 1., 0.), L)) / (A * .4 + .01);   // relative slope: even a calm swell reads
+          sl = floor(clamp(sl, -1., 1.) * 3. + .5) / 3.;                                // 3 flat steps each way, like the rest of the water
+          float sk = (.55 + .45 * min(1., sw)) * (1. - smoothstep(90., 260., dist));
+          qc *= 1. + sl * (sl > 0. ? .2 : .26) * sk;                                                      // face toward the light brighter, back of the wave in shade
+          qc *= 1. + (floor(hN * 2. + .5) / 2.) * .14 * sk;                               // troughs a shade deeper, crests lifted
+          vec3 V = normalize(camPos - vW); float fr = pow(1. - max(dot(nw, V), 0.), 5.);
+          qc = mix(qc, R3, step(.5, fr) * .25 * sk * (1. - far));                                    // grazing faces catch the sky
+          // whitecaps: crests that sharpen (high + steep) break into broken pixel foam; a thin lace trails down the back
+          float th = .7 - .12 * sw, br = n(P * vec2(2.4, 5.) + vec2(t * .35, -t * .2) + 19.) * .65 + n(P * 9. - t * .6) * .35;
+          float cap = step(th, hN - (1. - br) * .18) * step(.14, jac / (A + 1e-4)) * step(.02, dd);
+          float lace = step(abs(hN - (th - .14)), .025) * step(.66, br) * step(.12, jac / (A + 1e-4)) * step(.02, dd);
+          float fd = 1. - smoothstep(60., 200., dist);
+          qc = mix(qc, mix(R4, foamCol, .5), cap * .8 * fd);
+          qc = mix(qc, mix(R3, foamCol, .3), lace * .55 * fd * min(1., sw * 1.5));
+        }
         float aw = length(add * bright); vec3 ah = aw > 0. ? add * bright / aw : vec3(0.);
         float aq = floor(aw * 3. + .35) / 3. * .75;
         col = qc + ah * aq + crest * sp * 1.4 * bright;
@@ -133,8 +165,17 @@ export function sea(size = 600, o = {}) {
         gl_FragColor = vec4(col, 1.);
       }`,
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), m); mesh.rotation.x = -Math.PI / 2; mesh.receiveShadow = false;
-  return { mesh, u, setLights(arr) { arr.slice(0, N).forEach((L, i) => { u.lp.value[i].copy(L.p); u.lc.value[i].set(L.c.r * L.i, L.c.g * L.i, L.c.b * L.i); }); u.nL.value = Math.min(N, arr.length); } };
+  // a fine grid near the middle (where the raft is) that widens toward the fogged edge, so the swell has vertices to move
+  const geo = new THREE.PlaneGeometry(size, size, 320, 320), pa = geo.attributes.position, hs = size / 2, ga = .12;
+  for (let i = 0; i < pa.count; i++) for (const c of [0, 1]) { const v = pa.getComponent(i, c) / hs; pa.setComponent(i, c, hs * v * (ga + (1 - ga) * Math.abs(v))); }
+  geo.computeBoundingSphere(); geo.boundingSphere.radius += 4;
+  const mesh = new THREE.Mesh(geo, m); mesh.rotation.x = -Math.PI / 2; mesh.receiveShadow = false; mesh.frustumCulled = false;
+  // height of the swell at a world point (same formula as the shader, inverted for the sideways Gerstner shift)
+  const shoreK = (x, z) => { let dS = 99; u.isl.value.forEach((I, j) => { if (I.z <= 0) return; const dx = x - I.x, dz = z - I.y, an = Math.atan2(dz, dx), ph = u.isp.value[j];
+    dS = Math.min(dS, Math.hypot(dx, dz) - I.z * (1 + .12 * Math.sin(3 * an + ph.x) + .08 * Math.sin(5 * an + ph.y) + .05 * Math.sin(9 * an + ph.z))); }); const k = Math.min(1, Math.max(0, (dS + 2) / 20)); return .3 + .7 * k * k * (3 - 2 * k); };
+  function disp(x, z, t, A) { let dx = 0, dy = 0, dz = 0; for (const w of W_) { const ph = w.k * (w.dx * x + w.dz * z) - w.w * t + w.f, a = A * w.s, q = SWQ / (w.k * WSUM * SWA * 1.6); dy += a * Math.sin(ph); const c = q * a * w.k * Math.cos(ph); dx += c * w.dx; dz += c * w.dz; } return [dx, dy, dz]; }
+  function heightAt(x, z, t) { const A = u.sw.value * SWA * shoreK(x, z); if (A <= 0) return 0; let x0 = x, z0 = z, d; for (let i = 0; i < 3; i++) { d = disp(x0, z0, t, A); x0 = x - d[0]; z0 = z - d[2]; } return d[1]; }
+  return { mesh, u, heightAt, setLights(arr) { arr.slice(0, N).forEach((L, i) => { u.lp.value[i].copy(L.p); u.lc.value[i].set(L.c.r * L.i, L.c.g * L.i, L.c.b * L.i); }); u.nL.value = Math.min(N, arr.length); } };
 }
 
 // —— Particles: CPU computes positions deterministically from t → Points (square pixel dots, optional soft edge) ——

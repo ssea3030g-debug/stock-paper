@@ -1,3 +1,61 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+#craftui,#refit{position:fixed;inset:0;z-index:30;background:rgba(8,6,20,.62);display:none;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 8px)}
+#craftui.open,#refit.open{display:flex}
+#craftui .cs,#refit .rs{width:min(100%,980px);max-height:100%;display:flex;flex-direction:column;gap:10px;background:#1a1434;border:2px solid var(--line);border-radius:16px;padding:12px 14px;color:var(--ink);font-family:"Do Hyeon",system-ui,sans-serif;overflow:hidden}
+.chead{display:flex;align-items:center;gap:10px}.chead b{font-size:22px;font-weight:400}.chead .sub{opacity:.6;font-size:13px;flex:1}
+#craftui button,#refit button{font:15px "Do Hyeon",system-ui,sans-serif;border:1px solid var(--line);border-radius:9px;padding:6px 12px;min-height:34px;background:rgba(255,240,220,.08);color:var(--ink);cursor:pointer}
+#craftui button.on,#refit button.on{background:var(--amber);color:#2a1408;border-color:#ffe0b0}#craftui button:disabled,#refit button:disabled{opacity:.4;cursor:default}
+#cmat{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;opacity:.85}#cmat img{width:14px;height:14px;image-rendering:pixelated;vertical-align:-2px;margin-right:3px}
+#ctabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:0 0 auto}#ctabs button{flex:0 0 auto;border-radius:999px;padding:6px 16px}
+#ccards{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;flex:0 0 auto;scroll-snap-type:x proximity}
+#ccards .card{flex:0 0 190px;scroll-snap-align:start;display:flex;flex-direction:column;gap:5px;background:rgba(255,240,220,.05);border:1.5px solid var(--line);border-radius:12px;padding:8px}
+#ccards .card.dim .pic{opacity:.55}
+#ccards .pic{height:120px;border-radius:8px;background:radial-gradient(ellipse at 50% 35%,#5a6a9a,#2a2448 75%);display:flex;align-items:center;justify-content:center;overflow:hidden}
+#ccards .pic img{width:100%;height:100%;object-fit:contain}#ccards .pic.icon img{width:56px;height:56px;image-rendering:pixelated}
+#ccards .card b{font-size:17px;font-weight:400}#ccards .card small{font-size:12px;opacity:.7;line-height:1.3;min-height:31px}#ccards .card em{font-style:normal;font-size:11px;opacity:.55}
+#ccards .need,#rinfo .need{display:flex;flex-wrap:wrap;gap:3px 6px;font-size:12px}#ccards i,#rinfo i{font-style:normal}#craftui i.have,#refit i.have{color:#a8e08a}#craftui i.miss,#refit i.miss{color:#ff9a8a}
+#ccards .row{display:flex;gap:6px;margin-top:auto}#ccards .row button{flex:1}#craftui button.go,#build button.go{background:#3a6a4a;border-color:#7ac08a}
+#refit .rbody{display:flex;gap:12px;min-height:0;flex:1}
+#rlist{display:flex;flex-direction:column;gap:6px;overflow-y:auto;flex:0 0 min(36%,300px)}
+#rlist button{display:grid;grid-template-columns:30px 1fr;grid-template-rows:auto auto;text-align:left;padding:8px 10px;border-radius:12px}
+#rlist .no{grid-row:span 2;font-size:22px;opacity:.7;align-self:center}#rlist b{font-weight:400;font-size:17px}#rlist em{font-style:normal;font-size:12px;opacity:.65}#rlist button.dim{opacity:.55}
+.rright{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0;overflow-y:auto}
+#rview{flex:0 0 auto;height:clamp(150px,42vh,380px);border-radius:12px;overflow:hidden;background:linear-gradient(#8fb6d8,#cfe0ea 55%,#2a5a74 56%,#183a50);border:1.5px solid var(--line)}#rview canvas{width:100%;height:100%;display:block}
+#rinfo h3{margin:0;font-weight:400;font-size:22px}#rinfo p{margin:0;opacity:.8;font-size:14px}
+#rinfo .stats{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;font-size:13px;margin:4px 0}#rinfo .stats b{font-weight:400}
+.bar{display:block;height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}.bar u{display:block;height:100%;background:var(--amber)}
+#rinfo .req{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:4px 0 8px}#rinfo .req>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}#rinfo .req .cost{grid-column:span 2}
+#rinfo .req span{opacity:.7;font-size:13px}#rinfo .req b{font-weight:400;font-size:19px}#rinfo .req b.have{color:#a8e08a}#rinfo .req b.miss{color:#ff9a8a}#rinfo .req small{flex-basis:100%;font-size:11px;opacity:.55}
+#rgo{width:100%;min-height:42px!important;font-size:17px!important;background:var(--amber)!important;color:#2a1408!important}#rgo:disabled{background:rgba(255,240,220,.08)!important;color:var(--ink)!important}
+#bpal small.hint{align-self:center;opacity:.6;font-size:12px}#bgrp:empty{display:none}
+@media (max-height:520px){#ccards .pic{height:92px}#ccards .card{flex-basis:170px}#rview{height:46vh}#refit .rs,#craftui .cs{padding:8px 10px;gap:6px}.chead b{font-size:19px}}
+@media (orientation:portrait){#refit .rbody{flex-direction:column}#rlist{flex:0 0 auto;flex-direction:row;overflow-x:auto}#rlist button{flex:0 0 140px}}
+#shipbtn,#craftbtn{display:none!important}
+</style><style>
+/* 오른쪽 위 아이콘 버튼 */
+.hud .right .small svg{display:block;margin:auto;pointer-events:none}
+.hud .right .small{font-size:17px;line-height:1;min-width:34px;min-height:30px;padding:3px 6px;text-align:center}
+@media (max-height:560px) and (orientation:landscape){.hud .right .small{font-size:15px;min-width:30px;min-height:26px;padding:2px 5px}}
+#laygear{grid-row:2;grid-column:3}
+/* 위 가운데 '지역 이름' 아래 등대 점·다음 등대 줄은 숨김 */
+#lamp #dots,#lamp .nx{display:none!important}
+</style>
+<style>
+/* 버튼 배치 설정: 개별 translate/scale 속성만 써서 기존 transform·위치 규칙과 충돌하지 않음 */
+#joy,#netbtn,#sailbtn,#walkbtn{translate:var(--tx,0px) var(--ty,0px);scale:var(--sc,1)}
+body.layout #sailbtn.hide,body.layout #walkbtn.hide{display:block!important;opacity:.6}
+body.layout #joy,body.layout #netbtn,body.layout #sailbtn,body.layout #walkbtn{outline:2px dashed rgba(255,226,168,.85);outline-offset:3px;cursor:grab}
+body.layout .lay-sel{outline:3px solid #ffcf7a!important;box-shadow:0 0 18px #ffcf7a88}
+body.layout #netbtn.off,body.layout body.sailing #netbtn{opacity:1}
+#layp{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 8px);translate:-50% 0;z-index:26;display:none;gap:6px 10px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:min(92vw,460px);padding:8px 12px;background:rgba(26,20,52,.94);border:2px solid var(--line);border-radius:14px;color:var(--ink);font:14px "Do Hyeon",system-ui,sans-serif}
+body.layout #layp{display:flex}
+#layp button{font:14px "Do Hyeon",system-ui,sans-serif;border:1px solid var(--line);border-radius:8px;padding:4px 10px;min-height:30px;background:rgba(255,240,220,.1);color:var(--ink);cursor:pointer}
+#layp button.go{background:#3a6a4a;border-color:#7ac08a}
+#layp input[type=range]{width:120px}
+#layp .hint{flex:1 0 100%;text-align:center;opacity:.7;font-size:12px}
+body.layout .hud,body.layout #stats,body.layout #dist,body.layout #lamp{opacity:.35;pointer-events:none}
+</style>
+</head><body>
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -33,7 +91,7 @@ body{font:16px/1.3 "Do Hyeon",system-ui,sans-serif;color:var(--ink)}
 #svcap{text-align:center;color:#ffe2b8;font-size:17px;line-height:1.5;min-height:3em;text-shadow:0 2px 0 #000}
 #svcap b{font-size:24px;color:#ffd27a}
 #svcap small{opacity:.7;font-size:13px}
-#mapback{position:fixed;inset:0;background:rgba(8,6,20,.62);opacity:0;pointer-events:none;transition:opacity .25s;z-index:4}
+#mapback{position:fixed;inset:0;background:rgba(8,6,20,.45);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);opacity:0;pointer-events:none;transition:opacity .25s;z-index:4}
 #mapcap{position:fixed;left:50%;top:calc(50% + min(46vw,31dvh,260px) + 12px);transform:translateX(-50%);opacity:0;pointer-events:none;font-size:15px;white-space:nowrap;transition:opacity .25s;z-index:5}
 body.mapbig #mapback{opacity:1;pointer-events:auto}
 body.mapbig #mapcap{opacity:.9}
@@ -91,22 +149,145 @@ body.sailing #netbtn{opacity:.35}
 #introflash{position:absolute;inset:0;background:#fff;opacity:0}
 #introskip{position:absolute;right:calc(env(safe-area-inset-right) + 12px);top:calc(env(safe-area-inset-top) + 7vh + 8px);pointer-events:auto;font:15px "Do Hyeon",system-ui,sans-serif;color:#f4ead8;background:rgba(20,14,40,.5);border:1px solid rgba(255,230,190,.3);border-radius:8px;padding:6px 12px;cursor:pointer}
 body.intro .hud,body.intro #dist,body.intro #stats,body.intro #joy,body.intro #netbtn,body.intro #sailbtn,body.intro #walkbtn,body.intro #map,body.intro #mapcap,body.intro #toast{display:none!important}
+#lamp{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 38px);text-align:center;pointer-events:none;text-shadow:0 1px 0 #000a;font-size:12px;line-height:1.5}
+#lamp #zn{font-size:13px;color:#ffe2b8;opacity:.95}#lamp #dots{display:flex;align-items:center;justify-content:center;gap:4px;margin:2px 0}
+#lamp #dots b{width:9px;height:9px;border:1px solid #c8b8f0;border-radius:50%;background:#1a1430aa;display:block}
+#lamp #dots b.on{background:#ffd870;border-color:#fff0b0;box-shadow:0 0 6px #ffc860}#lamp #dots span{margin-left:4px;opacity:.9}
+#lamp .nx{display:flex;align-items:center;justify-content:center;gap:5px;opacity:.9}#lamp #arr{display:inline-block;font-style:normal;color:#ffd870;font-size:13px;transition:transform .25s}
+#endcard{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:radial-gradient(#fff2c8cc,#2a2050ee);text-align:center;color:#2a1c10}
+#endcard>div{padding:26px 34px;background:#fff6e0ee;border-radius:12px;box-shadow:0 8px 40px #0008}#endcard h2{margin:0 0 10px;font-size:26px}#endcard p{margin:6px 0}#endcard button{margin-top:14px;padding:8px 18px;font-size:15px;border:0;border-radius:8px;background:#e8b050;color:#2a1c10}
+body.mapbig #lamp,body.intro #lamp{display:none!important}
+.lefttop{display:flex;gap:6px;pointer-events:auto}#shipbtn{pointer-events:auto}
+#build{position:fixed;left:0;right:0;bottom:0;z-index:12;display:none;justify-content:center;pointer-events:none}
+body.build #build{display:flex}
+#build .bs{pointer-events:auto;width:min(100%,560px);background:rgba(26,20,52,.94);border:2px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);display:grid;gap:8px}
+#build .bhead{display:flex;align-items:center;gap:8px}#btitle{flex:1;font-weight:400;font-size:19px;color:#ffe2b8}
+#build button{font:14px "Do Hyeon",system-ui,sans-serif;border:1px solid var(--line);border-radius:8px;padding:5px 10px;min-height:32px;background:rgba(255,240,220,.08);color:var(--ink);cursor:pointer}
+#build button:disabled{opacity:.35;cursor:default}#build button.on{background:var(--amber);color:#2a1408;border-color:#ffe0b0}
+#bdone{background:var(--amber)!important;color:#2a1408!important}
+#bmat{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;opacity:.9}#bmat span{display:inline-flex;align-items:center;gap:3px}#bmat img{width:14px;height:14px;image-rendering:pixelated}#bmat b{color:var(--amber);font-weight:400}
+#bsize{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px}#bsize button{min-width:36px}#bsize small{opacity:.6;font-size:12px;margin-left:auto}
+#bsel{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:34px;font-size:15px}#bsel b{font-weight:400;color:#ffe2b8}#bsel small{opacity:.7;font-size:12px;flex:1}
+#bhull{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;align-items:stretch}#bhull button{flex:0 0 auto;display:grid;gap:2px;text-align:left;max-width:150px;padding:6px 8px}#bhull b{font-weight:400;font-size:15px}#bhull em{font-style:normal;font-size:11px;opacity:.65;white-space:normal}#bhull .need{display:flex;flex-wrap:wrap;gap:3px;font-size:11px}#bhull i{font-style:normal}#bhull i.have{color:#a8e08a}#bhull i.miss{color:#ff9a8a}#bhull button.on i{color:#2a1408}#bhull button.dim{opacity:.55}#bhull .far{align-self:center;font-size:12px;opacity:.7;white-space:nowrap}
+#bgrp{display:flex;gap:5px;overflow-x:auto;min-height:34px;scrollbar-width:none}#bgrp button{flex:0 0 auto;padding:5px 11px;font-size:14px;border-radius:999px}#bgrp button.on{background:#ffcf7a;color:#2a1408}
+#bpal{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+#bpal button{flex:0 0 auto;display:grid;gap:2px;text-align:left;min-width:92px;padding:6px 8px}#bpal button b{font-weight:400;font-size:15px}#bpal button em{font-style:normal;font-size:11px;opacity:.6}
+#bpal .need{display:flex;flex-wrap:wrap;gap:3px;font-size:11px}#bpal i{font-style:normal}#bpal i.have{color:#a8e08a}#bpal i.miss{color:#ff9a8a}#bpal button.on i{color:#2a1408}#bpal button.dim{opacity:.6}
+body.build #joy,body.build #netbtn,body.build #sailbtn,body.build #walkbtn,body.build #stats,body.build #map,body.build #lamp,body.build #dist{display:none!important}
+body.intro #shipbtn{display:none!important}
+@media (orientation:landscape) and (max-height:700px){#build{justify-content:flex-end;top:0}#build .bs{width:min(46vw,400px);height:100%;overflow-y:auto;align-content:start;border-radius:16px 0 0 16px;border-bottom:2px solid var(--line);border-right:0;padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) 10px 12px}#bpal{flex-wrap:wrap;overflow:visible}#bhull{flex-wrap:wrap;overflow:visible}body.build .hud .right{display:none}}
+#tag{position:fixed;left:0;top:0;z-index:6;pointer-events:none;opacity:0;transition:opacity .2s;background:rgba(20,14,40,.82);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:14px;white-space:nowrap;text-shadow:0 1px 0 #000}#tag.on{opacity:1}#tag b{color:#a8e08a;font-weight:400}
+@media (max-height:560px) and (orientation:landscape){
+.right{gap:3px}.right .small{font-size:12px;padding:3px 9px;min-height:26px;border-radius:7px}#fps{font-size:11px;padding:0 4px}
+#sailbtn{right:calc(env(safe-area-inset-right) + 138px)!important;bottom:calc(env(safe-area-inset-bottom) + 30px)!important;min-height:40px;min-width:78px}
+#walkbtn{right:calc(env(safe-area-inset-right) + 138px)!important;bottom:calc(env(safe-area-inset-bottom) + 76px)!important;min-height:40px;min-width:78px}
+#netbtn{width:88px;height:88px;bottom:calc(env(safe-area-inset-bottom) + 26px)}}
+/* HUD layout per user sketch: map + bars top-left, small icon row top-right, sail/walk right-middle, stick bottom-left, one big button bottom-right */
+.hud{justify-content:flex-end}
+.hud .lefttop{position:fixed;left:calc(env(safe-area-inset-left) + 10px);top:calc(env(safe-area-inset-top) + 112px);flex-direction:column;gap:4px}
+.hud .lefttop .small{font-size:12px;padding:3px 9px;min-height:26px;border-radius:7px}
+#map{top:calc(env(safe-area-inset-top) + 10px)}
+#stats{left:calc(env(safe-area-inset-left) + 116px);top:calc(env(safe-area-inset-top) + 14px);gap:7px}
+.st i{width:110px;height:10px}.st{font-size:14px}.st span{width:30px}
+.right{display:grid;grid-template-columns:repeat(4,auto);gap:5px;justify-items:end;align-items:center}
+.right .small{font-size:13px;padding:4px 10px;min-height:28px}
+#ssn{grid-row:1;grid-column:1}#clk{grid-row:1;grid-column:2}#mute{grid-row:1;grid-column:3}#qual{grid-row:1;grid-column:4}#view{grid-row:2;grid-column:2}#fps{grid-row:2;grid-column:4}
+body #sailbtn{right:calc(env(safe-area-inset-right) + 12px)!important;bottom:auto!important;top:calc(50% - 46px)!important;min-width:76px;min-height:38px;font-size:15px}
+body #walkbtn{right:calc(env(safe-area-inset-right) + 12px)!important;bottom:auto!important;top:calc(50% + 4px)!important;min-width:76px;min-height:38px;font-size:15px}
+@media (max-height:560px) and (orientation:landscape){#map{width:84px;height:84px}.hud .lefttop{top:calc(env(safe-area-inset-top) + 100px)}.st i{width:90px}#stats{left:calc(env(safe-area-inset-left) + 104px);gap:5px}}
+/* small landscape phones (e.g. Galaxy S25 ~780x360): compact HUD, menu holds the buttons, panels fit */
+.lefttop #bagbtn,.lefttop #shipbtn,.lefttop #craftbtn,.lefttop #refitbtn,.lefttop #layoutbtn{display:none}
+body.menuopen .lefttop #bagbtn,body.menuopen .lefttop #shipbtn,body.menuopen .lefttop #craftbtn,body.menuopen .lefttop #refitbtn,body.menuopen .lefttop #layoutbtn{display:block}
+#menubtn{pointer-events:auto}
+body.build #menubtn,body.build .lefttop{display:none!important}
+@media (max-height:560px) and (orientation:landscape){
+.hud{padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 8px) 0 0}
+#map{left:calc(env(safe-area-inset-left) + 8px);top:calc(env(safe-area-inset-top) + 6px);width:72px;height:72px;border-width:1.5px;border-radius:10px}
+.hud .lefttop{left:calc(env(safe-area-inset-left) + 8px);top:calc(env(safe-area-inset-top) + 84px);gap:3px;z-index:7}
+.hud .lefttop .small{font-size:12px;padding:3px 10px;min-height:24px;text-align:left}
+#stats{left:calc(env(safe-area-inset-left) + 88px);top:calc(env(safe-area-inset-top) + 8px);gap:4px}
+.st{font-size:11px;gap:4px}.st span{width:24px}.st i{width:64px;height:7px}
+.right{gap:3px}.right .small{font-size:11px;padding:2px 8px;min-height:22px;border-radius:6px}#fps{display:none}
+#dist{top:calc(env(safe-area-inset-top) + 5px);font-size:12px}
+#lamp{top:calc(env(safe-area-inset-top) + 22px);font-size:11px;line-height:1.3}#lamp #zn{font-size:12px}#lamp #dots b{width:7px;height:7px}
+#joy{width:106px;height:106px;left:calc(env(safe-area-inset-left) + 14px);bottom:calc(env(safe-area-inset-bottom) + 12px)}#knob{width:44px;height:44px;margin:-22px 0 0 -22px}
+#netbtn{width:78px;height:78px;right:calc(env(safe-area-inset-right) + 14px);bottom:calc(env(safe-area-inset-bottom) + 12px);font-size:19px}#netbtn small{font-size:10px}
+body #sailbtn{right:calc(env(safe-area-inset-right) + 10px)!important;top:calc(50% - 40px)!important;bottom:auto!important;min-width:68px;min-height:32px;padding:4px 10px;font-size:13px;border-width:1.5px}
+body #walkbtn{right:calc(env(safe-area-inset-right) + 10px)!important;top:calc(50% + 2px)!important;bottom:auto!important;min-width:68px;min-height:32px;padding:4px 10px;font-size:13px;border-width:1.5px}
+#toast{top:30%;font-size:20px}#mapcap{font-size:12px}
+.sheet{width:min(100%,700px);max-height:94dvh;padding:10px 14px calc(env(safe-area-inset-bottom) + 8px)}.sheet h2{font-size:19px;margin-bottom:6px}.sheet h3{font-size:15px;margin:8px 0 4px}
+#inv{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}#bagclose{min-height:34px;margin-top:8px}
+#start .card{padding:8px 14px;max-width:420px}#start .card h1{font-size:34px;margin-bottom:2px}#start .card p{font-size:13px;margin:2px 0}#start .card .go{margin-top:8px;padding:7px 20px;font-size:16px}
+#build .bs{gap:5px;padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 10px) 6px 10px}
+#build .bhead b,#btitle{font-size:16px}
+}
+@media (max-height:440px){
+#craftui .cs,#refit .rs{gap:5px;padding:6px 10px;border-radius:12px}.chead .sub{display:none}.chead b{font-size:17px}
+#craftui button,#refit button{font-size:13px;padding:3px 10px;min-height:28px}
+#cmat{font-size:11px}#ctabs button{padding:3px 12px}
+#ccards .card{flex-basis:148px;padding:6px;gap:3px}#ccards .pic{height:58px}#ccards .card b{font-size:14px}#ccards .card small{font-size:11px;min-height:0;line-height:1.2}#ccards .card em{display:none}#ccards .need{font-size:11px}
+#rlist{flex:0 0 150px}#rlist button{padding:4px 8px}#rlist .no{font-size:16px}#rlist b{font-size:14px}#rlist em{font-size:10px}
+#refit .rbody{gap:8px}#rview{height:30vh!important}#rinfo h3{font-size:16px}#rinfo p{font-size:12px}#rinfo .stats{font-size:11px;gap:2px 8px}#rinfo .req b{font-size:15px}#rgo{min-height:32px!important;font-size:14px!important}
+}
+#mapclose{display:none;position:fixed;right:calc(env(safe-area-inset-right) + 10px);top:calc(env(safe-area-inset-top) + 8px);z-index:7;font:14px "Do Hyeon",system-ui,sans-serif;color:var(--ink);background:rgba(20,14,40,.75);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:30px;cursor:pointer}
+body.mapbig #mapclose{display:block}
+body.mapbig #map{left:0!important;top:0!important;width:100vw!important;height:100dvh!important;transform:none!important;border-radius:0!important;border:0!important}
+body.mapbig #mapcap{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 6px);font-size:12px;text-shadow:0 1px 2px #000}
 @media (prefers-reduced-motion:reduce){#toast.show{animation:none;opacity:1}}
 </style></head><body>
 <div id="load">바다를 펼치는 중…</div>
 <canvas id="c"></canvas>
-<div class="hud"><button id="bagbtn" class="small">가방 <b id="bagn">0</b></button><div class="right"><button class="small" id="view">1인칭</button><button class="small" id="qual">고화질</button><button class="small" id="mute">소리 켬</button><span id="fps">– fps</span></div></div>
+<div class="hud"><div class="lefttop"><button id="menubtn" class="small">☰ 메뉴</button><button id="bagbtn" class="small">가방 <b id="bagn">0</b></button><button id="shipbtn" class="small">배 꾸미기</button><button id="craftbtn" class="small">제작대</button><button id="refitbtn" class="small">배 개편</button><button id="layoutbtn" class="small">버튼 배치</button></div><div class="right"><button class="small" id="view" title="1인칭 시점" aria-label="1인칭 시점"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 12s3.800-6.500 10-6.500S22 12 22 12s-3.800 6.500-10 6.500S2 12 2 12z" stroke="#f4ead8"/><circle cx="12" cy="12" r="3.200" fill="#ffcf7a" stroke="#f0a040"/><circle cx="12" cy="12" r="1.200" fill="#2a1408" stroke="none"/></svg></button><button class="small" id="ssn" title="계절" aria-label="계절"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><g stroke="#ff9fbd" fill="#ffc4d6" stroke-width="1.2"><ellipse cx="12" cy="6.2" rx="3" ry="3.8"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(72 12 12)"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(144 12 12)"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(216 12 12)"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(288 12 12)"/></g><circle cx="12" cy="12" r="2.2" fill="#ffd870" stroke="#d89a30" stroke-width="1"/></svg></button><button class="small" id="clk" title="시간" aria-label="시간"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 16h18" stroke="#e8a090"/><path d="M6.500 16a5.500 5.500 0 0 1 11 0z" fill="#ff9a50" stroke="#e8683a"/><g stroke="#ffb878"><path d="M12 5.500v2M4.800 9l1.500 1.300M19.200 9l-1.500 1.300"/></g><path d="M5 19.500h14M8 22h8" stroke="#a890e0" stroke-width="1.4"/></svg></button><button class="small" id="qual" title="화질" aria-label="화질"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect x="4" y="13" width="4" height="7" rx="1" fill="#ffcf7a" stroke="none"/><rect x="10" y="8.500" width="4" height="11.500" rx="1" fill="#ffcf7a" stroke="none"/><rect x="16" y="4" width="4" height="16" rx="1" fill="#6a5a8a" stroke="none"/></svg></button><button class="small" id="mute" title="소리" aria-label="소리"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" fill="#f4ead8" stroke="#f4ead8"/><path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11" stroke="#ffcf7a"/></svg></button><button class="small" id="laygear" title="버튼 배치" aria-label="버튼 배치"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 7h10a5 5 0 0 1 5 5l-1 5a2.500 2.500 0 0 1-4.300 1.200L15 16.500H9l-1.700 1.700A2.500 2.500 0 0 1 3 17l-1-5a5 5 0 0 1 5-5z" fill="#3a3060" stroke="#f4ead8"/><path d="M7.500 10v4M5.500 12h4" stroke="#f4ead8"/><circle cx="15.500" cy="10.500" r="1" fill="#ffcf7a" stroke="none"/><circle cx="18" cy="13" r="1" fill="#ff9a7a" stroke="none"/></svg></button><span id="fps">– fps</span></div></div>
 <div id="dist">출발점</div>
-<div id="stats"><div class="st"><span>포만</span><i><em id="b-food"></em></i></div><div class="st"><span>수분</span><i><em id="b-water" style="background:#6aa8ff"></em></i></div><div class="st"><span>체력</span><i><em id="b-hp" style="background:#ff6a5a"></em></i></div></div>
-<div id="fade"></div><div id="survey"><canvas id="svc" width="512" height="512"></canvas><div id="svcap"></div></div><div id="mapback"></div><canvas id="map" width="96" height="96" aria-label="지도: 누르면 크게 보기"></canvas><div id="mapcap">지도 · 바깥을 누르면 닫혀요</div>
+<div id="lamp"><div id="zn"></div><div id="dots"></div><div class="nx"><i id="arr">▲</i><span id="nxt"></span></div></div>
+<div id="stats"><div class="st"><span>포만</span><i><em id="b-food"></em></i></div><div class="st"><span>수분</span><i><em id="b-water" style="background:#6aa8ff"></em></i></div><div class="st"><span>체력</span><i><em id="b-hp" style="background:#ff6a5a"></em></i></div><div class="st"><span>선체</span><i><em id="b-hull" style="background:#c8a070"></em></i></div></div>
+<div id="fade"></div><div id="survey"><canvas id="svc" width="512" height="512"></canvas><div id="svcap"></div></div><div id="mapback"></div><button id="mapclose" aria-label="지도 닫기">✕ 닫기</button><canvas id="map" width="96" height="96" aria-label="지도: 누르면 크게 보기"></canvas><div id="mapcap">밝힌 바다만 보여요 · 두 손가락으로 확대·축소 · 끌어서 이동 · 두 번 누르면 내 위치 · 오른쪽 위 ✕로 닫아요</div>
 <div id="toast"></div>
+<div id="tag"></div>
+<div id="craftui"><div class="cs"><div class="chead"><b>제작대</b><span class="sub">구조물을 만들어 창고에 넣고, 배 꾸미기에서 놓아요</span><button id="cbuild">갑판 꾸미기</button><button id="cclose">닫기</button></div><div id="cmat"></div><div id="ctabs"></div><div id="ccards"></div></div></div>
+<div id="refit"><div class="rs"><div class="chead"><b>배 개편</b><span class="sub">선체를 골라 새로 지어요</span><button id="rbuild">갑판 꾸미기</button><button id="rclose">닫기</button></div><div class="rbody"><div id="rlist"></div><div class="rright"><div id="rview"></div><div id="rinfo"></div></div></div></div></div>
+<div id="build"><div class="bs"><div class="bhead"><b id="btitle">배 꾸미기</b><button id="bdone">다 했어요</button></div><div id="bmat"></div><div id="bhull"></div><div id="bsize"></div><div id="bsel"></div><div id="bgrp"></div><div id="bpal"></div></div></div>
 <div id="joy"><div id="knob"></div></div>
 <button id="netbtn">그물<small>가까운 표류물</small></button>
 <button id="sailbtn">돛 올리기</button>
 <button id="walkbtn">내려서 걷기</button>
-<div id="bag"><div class="sheet"><h2>가방</h2><div id="inv"></div><h3>만들기</h3><div id="craft"></div><button id="bagclose">닫기</button></div></div>
+<div id="bag"><div class="sheet"><h2>가방</h2><div id="inv"></div><h3>만들기</h3><div id="craft"></div><h3>바다</h3><div id="seedrow"><span id="seedtxt"></span><input id="seedin" inputmode="numeric" placeholder="시드 번호" style="width:90px"><button id="seedgo">이 바다로 시작</button><button id="seednew">새 바다</button></div><button id="bagclose">닫기</button></div></div>
 <div id="intro"><div class="bar t"></div><div class="bar b"></div><div id="introlog"><div class="win"><h3>항해일지</h3><div class="lines"></div></div></div><div id="introtitle">표류 농장</div><div id="introflash"></div><button id="introskip">건너뛰기</button></div>
 <div id="start"><div class="card"><h1>표류 농장</h1><p>왼쪽 스틱으로 뗏목을 몰고</p><p>바다를 톡 치면 그곳에 그물을 던지고</p><p>섬에 닿으면 내려서 걸어 다녀요</p><p>멀리 갈 땐 돛을 올리세요</p><p>화면을 좌우로 밀면 시점이 돌고</p><p>왼쪽 위 지도를 누르면 크게 봐요</p><span class="go">눌러서 출항</span></div></div>
+<div id="layp"><span class="hint">버튼을 끌어서 옮기고, 슬라이더로 크기를 바꿔요</span><b id="layname">조이스틱</b><button id="laym">−</button><input id="lays" type="range" min="50" max="200" step="5" value="100"><button id="layplus">+</button><span id="layv">100%</span><button id="layone">이것만 기본값</button><button id="layall">전부 기본값</button><button class="go" id="laydone">완료</button></div>
+<script>(function(){
+var KEY='drift-layout',ids=['joy','netbtn','sailbtn','walkbtn'],NM={joy:'조이스틱',netbtn:'행동 버튼',sailbtn:'돛 버튼',walkbtn:'걷기 버튼'},L={},sel='joy',drag=null;
+function $(i){return document.getElementById(i)}
+try{L=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){L={}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(L))}catch(e){}}
+function cur(id){var o=L[id];return o&&typeof o==='object'?o:{x:0,y:0,s:1}}
+// 위치는 화면 크기 비율로 저장(회전·기기 변경에도 비슷한 자리)
+function clampT(id,tx,ty,s){var el=$(id);if(!el)return[tx,ty];var o=cur(id),r=el.getBoundingClientRect();if(!r.width)return[tx,ty];
+ var oldTx=o.x*innerWidth,oldTy=o.y*innerHeight,w=el.offsetWidth*s,h=el.offsetHeight*s;
+ var cx0=r.left+r.width/2-oldTx,cy0=r.top+r.height/2-oldTy;
+ return[Math.min(innerWidth-w/2-cx0,Math.max(w/2-cx0,tx)),Math.min(innerHeight-h/2-cy0,Math.max(h/2-cy0,ty))]}
+function apply(id){var el=$(id);if(!el)return;var o=cur(id);el.style.setProperty('--tx',(o.x*innerWidth)+'px');el.style.setProperty('--ty',(o.y*innerHeight)+'px');el.style.setProperty('--sc',o.s);if(id==='joy')window.__joyS=o.s}
+function fix(id){var o=cur(id);if(!o.x&&!o.y)return;var c=clampT(id,o.x*innerWidth,o.y*innerHeight,o.s);L[id]={x:c[0]/innerWidth,y:c[1]/innerHeight,s:o.s};apply(id)}
+ids.forEach(apply);
+addEventListener('resize',function(){ids.forEach(function(i){apply(i);if(document.body.classList.contains('layout'))fix(i)})});
+function ui(){var o=cur(sel);$('layname').textContent=NM[sel];$('lays').value=Math.round(o.s*100);$('layv').textContent=Math.round(o.s*100)+'%';ids.forEach(function(i){$(i).classList.toggle('lay-sel',i===sel)})}
+function setS(s){s=Math.max(.5,Math.min(2,s));var o=cur(sel),c=clampT(sel,o.x*innerWidth,o.y*innerHeight,s);L[sel]={x:c[0]/innerWidth,y:c[1]/innerHeight,s:s};apply(sel);fix(sel);save();ui()}
+function enter(){document.body.classList.remove('menuopen');document.body.classList.add('layout');sel='joy';ui()}
+function leave(){document.body.classList.remove('layout');drag=null;ids.forEach(function(i){$(i).classList.remove('lay-sel')})}
+$('layoutbtn').addEventListener('click',enter);$('laygear').addEventListener('click',enter);$('laydone').addEventListener('click',leave);
+$('lays').addEventListener('input',function(){setS(this.value/100)});
+$('laym').addEventListener('click',function(){setS(cur(sel).s-.1)});$('layplus').addEventListener('click',function(){setS(cur(sel).s+.1)});
+$('layone').addEventListener('click',function(){delete L[sel];apply(sel);if(sel==='joy')window.__joyS=1;save();ui()});
+$('layall').addEventListener('click',function(){L={};ids.forEach(apply);window.__joyS=1;save();ui()});
+// 배치 모드에서는 게임 입력보다 먼저(캡처) 잡아서 드래그로 처리
+addEventListener('pointerdown',function(e){if(!document.body.classList.contains('layout'))return;var t=e.target.closest&&e.target.closest('#joy,#netbtn,#sailbtn,#walkbtn');if(!t)return;
+ e.stopPropagation();e.preventDefault();sel=t.id;ui();var o=cur(sel);drag={id:e.pointerId,x:e.clientX,y:e.clientY,ox:o.x*innerWidth,oy:o.y*innerHeight}},true);
+addEventListener('pointermove',function(e){if(!drag||e.pointerId!==drag.id)return;e.stopPropagation();var o=cur(sel),c=clampT(sel,drag.ox+e.clientX-drag.x,drag.oy+e.clientY-drag.y,o.s);L[sel]={x:c[0]/innerWidth,y:c[1]/innerHeight,s:o.s};apply(sel)},true);
+function up(e){if(drag&&e.pointerId===drag.id){drag=null;save()}}addEventListener('pointerup',up,true);addEventListener('pointercancel',up,true);
+})();</script>
+<script>document.getElementById('menubtn').addEventListener('click',e=>{e.stopPropagation();document.body.classList.toggle('menuopen')});document.querySelector('.lefttop').addEventListener('click',e=>{if(e.target.closest('button')&&e.target.id!=='menubtn')document.body.classList.remove('menuopen')});</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module" src="game.js"></script>
+</body></html>
+
 </body></html>
