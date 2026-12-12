@@ -19,7 +19,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
   for (let i = 0; i < views.length; i++) {
     const v = views[i];
     await pg.evaluate(async ([LH, v]) => { const L = window.__lhPos(LH); const M = await import('./isle.js'); const I = M.isleAt(Math.floor(L.x / 80), Math.floor(L.z / 80));
-      if (v.lit) window.__light(LH);
+      if (v.lit) window.__light(LH); window.__fogK = v.fog ?? 1;
       if (v.foot) { const a = I.gph + v.foot[0], b = a + Math.PI; v.p = [Math.cos(a) * v.foot[1], I.H + v.foot[2], Math.sin(a) * v.foot[1]]; v.l = [Math.cos(b) * v.foot[3], v.foot[4], Math.sin(b) * v.foot[3]]; } const S = window.__raft; S.x = L.x + v.rx; S.z = L.z + v.rz; S.vx = S.vz = 0; S.hd = 0;
       window.__camAbs = { p: [L.x + v.p[0], v.p[1], L.z + v.p[2]], l: [L.x + v.l[0], v.l[1], L.z + v.l[2]], fov: v.fov || 50 };
       const A = window.__ATM; A.st.p = v.t ?? .2; A.update(0, true); }, [LH, v]);

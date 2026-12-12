@@ -46,12 +46,15 @@ export const pileTop = (P, lx, lz) => pileAt(P, lx, lz).h;
 
 // ———————————————————————————— stairs ————————————————————————————
 // small pieces wound along an arc (around a centre) or a straight line, each 0.45 m higher than the last
+let SC = 1;   // the pile is laid out at scale 1 and grown by SC; stairs are made at full size (0.45 m a step), only their path grows
 function arcSteps(L, cx, cz, r0, r1, a0, da, h0, h1, o = {}) {
+  cx *= SC; cz *= SC; r0 *= SC; r1 *= SC; da /= SC; h0 *= SC; h1 *= SC; o = { ...o, base: o.base == null ? undefined : o.base * SC };
   const n = Math.max(1, Math.round((h1 - h0) / .45));
   for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) : 1, rr = r0 + (r1 - r0) * u, a = a0 + da * i, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr, top = h0 + (h1 - h0) * (i + 1) / n;
     L.push(stepPiece(o, x, z, a + Math.PI / 2, top, i)); }
 }
 function lineSteps(L, x0, z0, x1, z1, h0, h1, o = {}) {
+  x0 *= SC; z0 *= SC; x1 *= SC; z1 *= SC; h0 *= SC; h1 *= SC; o = { ...o, base: o.base == null ? undefined : o.base * SC };
   const n = Math.max(1, Math.round((h1 - h0) / .45)), a = Math.atan2(z1 - z0, x1 - x0);
   for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) : 1; L.push(stepPiece(o, x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, a, h0 + (h1 - h0) * (i + 1) / n, i)); }
 }
@@ -63,8 +66,8 @@ function stepPiece(o, x, z, ang, top, i) {
 }
 
 // ———————————————————————————— the seven piles ————————————————————————————
-export function makePile(i) {
-  const L = [], deco = [], P = { list: L, deco, solids: [] };
+export function makePile(i, S = 2) {
+  SC = S; const L = [], deco = [], P = { list: L, deco, solids: [], kind: i, S };
   if (i === 0) {          // 신호의 등대: a giant radar dish lying face up, its feed tower holding the lighthouse; a fallen lattice mast is the gangway
     L.push({ t: 'bowl', x: 0, z: 0, ro: 16, h0: .7, top: 3.3, bot: -3, mat: 'paint' });
     L.push({ t: 'disc', x: 0, z: 0, r: 4.6, top: 10.4, bot: 9.6, mat: 'paint' });                 // feed-horn deck
@@ -115,7 +118,6 @@ export function makePile(i) {
     L.push({ t: 'disc', x: 0, z: 0, r: 5.6, top: 10.4, bot: 9.4, mat: 'copper' });
     deco.push({ k: 'insul', x: 0, z: 0, r: 2.6, y0: -2, y1: 9.4 });
     L.push({ t: 'disc', x: 20.5 * Math.cos(-.55), z: 20.5 * Math.sin(-.55), r: 6.5, top: 1.0, bot: -3, mat: 'iron' });    // the power station's landing pad
-    deco.push({ k: 'torus', x: 0, z: 0, y: 23.5, R: 4.2, r: .9, mat: 'copper' });
     deco.push({ k: 'torus', x: -13, z: 24, y: 2, R: 7, r: 1.6, mat: 'copper', stand: Math.atan2(24, -13) });
     P.top = L[1]; P.part = { x: 20.5 * Math.cos(-.55), z: 20.5 * Math.sin(-.55), ang: -.55 + Math.PI / 2 };
   } else if (i === 5) {   // 키잡이의 등대: a ship's wheel the size of an island lying on the black water; spokes are the roads, handles the piers
@@ -139,6 +141,13 @@ export function makePile(i) {
     P.top = L[5]; P.part = { x: 0, z: -15, ang: 0 };
   }
   P.top = P.top || L[0];
+  // grow everything but the stairs
+  const LEN = ['x', 'z', 'y', 'r', 'R', 'ro', 'ri', 'w', 'd', 'len', 'rc', 'yc', 'top', 'bot', 'top1', 'h0', 'h1', 'r0', 'r1', 'dp', 'th', 'h', 'y0', 'y1', 'shaft'];
+  const grow = o => { for (const k of LEN) if (typeof o[k] === 'number') o[k] *= S; for (const k of ['a', 'b']) if (Array.isArray(o[k])) o[k] = o[k].map(v => v * S); };
+  for (const p of L) if (!p.step) { grow(p); if (p.t === 'gear') p.N = Math.round(p.N * 1.4); }
+  for (const d of deco) { grow(d); if (d.N) d.N = Math.round(d.N * 1.4); }
+  for (const o of P.solids) { o.x *= S; o.z *= S; o.r *= S; }
+  P.part.x *= S; P.part.z *= S;
   return P;
 }
 
@@ -342,4 +351,85 @@ export function buildPile(P, grp, solids, groundAt) {
       for (let u = -d.len / 2 + 2; u <= d.len / 2 - 2; u += 3.2) { const r = put(new THREE.TorusGeometry(d.rc + .03, .1, 4, 40).rotateY(Math.PI / 2), 'iron', u, 0, 0); grp.remove(r); me.add(r);
         const w = put(new THREE.BoxGeometry(1.4, .9, .2), 'glow:#8fe6ff', u + 1.6, d.rc * .45, d.rc * .87); grp.remove(w); me.add(w); w.rotation.x = .5; } }
   }
+}
+
+// ———————————————————————————— towers ————————————————————————————
+// every big lighthouse has a tower of its own kind; the lantern (lens and beam) sits at the returned height ly (local y)
+export function buildTower(kind, grp, x, y0, z, solids) {
+  const put = (geo, m, px = 0, py = 0, pz = 0, ry = 0) => { const me = new THREE.Mesh(geo, typeof m === 'string' ? pileMat(m) : m); me.position.set(x + px, y0 + py, z + pz); me.rotation.y = ry; me.castShadow = me.receiveShadow = true; grp.add(me); return me; };
+  const cyl = (a, b, r, m, seg = 8) => { const A = new THREE.Vector3(x + a[0], y0 + a[1], z + a[2]), B = new THREE.Vector3(x + b[0], y0 + b[1], z + b[2]), me = put(new THREE.CylinderGeometry(r, r, A.distanceTo(B), seg), m);
+    me.position.copy(A).add(B).multiplyScalar(.5); me.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); return me; };
+  const glass = (r, h, y, seg = 16) => { put(new THREE.CylinderGeometry(r, r, h, seg, 1, true), 'glass', 0, y, 0); for (let k = 0; k < seg; k += 2) { const a = k / seg * TAU; cyl([Math.cos(a) * r, y - h / 2, Math.sin(a) * r], [Math.cos(a) * r, y + h / 2, Math.sin(a) * r], .06, 'iron', 4); } };
+  const vane = put(new THREE.BoxGeometry(.9, .18, .03), 'iron'); let ly = 20, foot = 3;
+  if (kind === 0) {        // a red-and-white lattice radio mast, the lamp in a gallery under a white radome
+    const Ht = 30, w = u => 3.4 - u * 2.3;
+    for (let k = 0; k < 10; k++) { const ya = k * Ht / 10, yb = (k + 1) * Ht / 10, wa = w(ya / Ht), wb = w(yb / Ht), m = k % 2 ? 'red' : 'paint';
+      for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) cyl([sx * wa, ya, sz * wa], [sx * wb, yb, sz * wb], .16, m);
+      for (const [ax, az, bx, bz] of [[1, 1, -1, 1], [-1, 1, -1, -1], [-1, -1, 1, -1], [1, -1, 1, 1]]) { cyl([ax * wa, ya, az * wa], [bx * wb, yb, bz * wb], .07, m); cyl([bx * wa, ya, bz * wa], [ax * wb, yb, az * wb], .07, m); } }
+    put(new THREE.CylinderGeometry(2.8, 2.6, .35, 24), 'iron', 0, Ht + .1, 0); put(new THREE.TorusGeometry(2.75, .05, 4, 32).rotateX(Math.PI / 2), 'iron', 0, Ht + 1.2, 0);
+    glass(1.5, 2.4, Ht + 1.6); ly = Ht + 1.6;
+    put(new THREE.SphereGeometry(2.2, 24, 14), 'paint', 0, Ht + 4.6, 0); cyl([0, Ht + 6.6, 0], [0, Ht + 13, 0], .08, 'iron'); put(new THREE.SphereGeometry(.25, 8, 6), 'glow:#ff5a3a', 0, Ht + 13.2, 0);
+    for (const [a, h] of [[.3, 18], [2.4, 24], [4.4, 12]]) put(new THREE.CylinderGeometry(1.1, 1.1, .5, 16).rotateZ(Math.PI / 2), 'paint', Math.cos(a) * w(h / Ht), h, Math.sin(a) * w(h / Ht), -a);   // microwave horns
+    vane.position.set(x, y0 + Ht + 12, z); foot = 3.6;
+  } else if (kind === 1) { // a tapered concrete tower wrapped in a hanging garden, a greenhouse lantern, a seed for a finial
+    const Ht = 24; put(new THREE.CylinderGeometry(2.2, 3.4, Ht, 32), 'concrete', 0, Ht / 2, 0);
+    const leaf = new THREE.MeshStandardMaterial({ color: '#3f7a3a', roughness: 1 }), leaf2 = new THREE.MeshStandardMaterial({ color: '#5a9244', roughness: 1 });
+    for (let k = 0; k < 70; k++) { const u = k / 70, a = u * TAU * 3.2, r = 3.4 - u * 1.2 + .3, y = u * Ht; const b = put(new THREE.IcosahedronGeometry(.75 + (k % 3) * .25, 1), k % 2 ? leaf : leaf2, Math.cos(a) * r, y, Math.sin(a) * r); b.scale.set(1, .8, 1); }
+    for (let y = 2; y < Ht; y += 4) put(new THREE.TorusGeometry(3.4 - y / Ht * 1.2 + .05, .1, 4, 40).rotateX(Math.PI / 2), 'iron', 0, y, 0);
+    put(new THREE.CylinderGeometry(3, 3, .5, 8), 'iron', 0, Ht + .25, 0); glass(2.6, 3.2, Ht + 2.1, 8); ly = Ht + 2.1;
+    put(new THREE.ConeGeometry(2.9, 2.4, 8, 1, true), 'glass', 0, Ht + 4.9, 0); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; cyl([Math.cos(a) * 2.6, Ht + 3.7, Math.sin(a) * 2.6], [0, Ht + 6.1, 0], .06, 'iron', 4); }
+    const seed = put(new THREE.SphereGeometry(.8, 16, 10), 'brass', 0, Ht + 6.9, 0); seed.scale.set(1, 1.6, 1);
+    vane.position.set(x, y0 + Ht + 8.6, z); foot = 3.6;
+  } else if (kind === 2) { // a square white ward tower in two stages, red crosses on every face, a green-cross beacon on the roof
+    const st = [[5.4, 14], [4.4, 12]]; let y = 0;
+    for (const [w, h] of st) { put(new THREE.BoxGeometry(w, h, w), 'paint', 0, y + h / 2, 0); put(new THREE.BoxGeometry(w + .3, .45, w + .3), 'red', 0, y + h - .3, 0);
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, c = Math.cos(a), s = Math.sin(a), d = w / 2 + .05;
+        put(new THREE.BoxGeometry(.12, w * .5, w * .16), 'red', c * d, y + h * .62, s * d, -a); put(new THREE.BoxGeometry(.12, w * .16, w * .5), 'red', c * d, y + h * .62, s * d, -a);
+        for (let yy = y + 1.6; yy < y + h * .4; yy += 2.2) put(new THREE.BoxGeometry(.1, .8, w * .7), 'glow:#a8e8c0', c * d, yy, s * d, -a).material.emissiveIntensity = .3; }
+      y += h; }
+    put(new THREE.BoxGeometry(4.8, .4, 4.8), 'iron', 0, y + .2, 0); put(new THREE.BoxGeometry(3.4, 2.8, 3.4), 'glass', 0, y + 1.8, 0); ly = y + 1.8;
+    for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) cyl([sx * 1.7, y + .4, sz * 1.7], [sx * 1.7, y + 3.2, sz * 1.7], .1, 'iron');
+    put(new THREE.BoxGeometry(4.4, .35, 4.4), 'paint', 0, y + 3.4, 0); put(new THREE.BoxGeometry(2.2, .6, .7), 'glow:#5aff9a', 0, y + 4, 0); put(new THREE.BoxGeometry(.7, .6, 2.2), 'glow:#5aff9a', 0, y + 4, 0);
+    vane.position.set(x, y0 + y + 5, z); foot = 3.9;
+  } else if (kind === 3) { // a clockwork tower: gears of shrinking size stacked on one iron shaft, a brass lantern cage, a clock face
+    const Ht = 26; put(new THREE.CylinderGeometry(.9, 1.1, Ht, 16), 'axle', 0, Ht / 2, 0);
+    for (let k = 0; k < 9; k++) { const y = 1 + k * 2.9, ro = 4.6 - k * .33, g = { ro, dp: .45, N: Math.round(ro * 5), ph: k * .37 }; put(gearGeo(g, .45), k % 2 ? 'iron2' : 'iron', 0, y, 0);
+      for (let s = 0; s < 4; s++) { const a = s * TAU / 4 + k; cyl([Math.cos(a) * 1, y + .3, Math.sin(a) * 1], [Math.cos(a) * (ro - .6), y + .3, Math.sin(a) * (ro - .6)], .14, 'iron', 6); } }
+    put(new THREE.CylinderGeometry(2.4, 2.4, .4, 32), 'brass', 0, Ht + .2, 0); glass(1.7, 2.6, Ht + 1.7, 12); ly = Ht + 1.7;
+    for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; cyl([Math.cos(a) * 1.75, Ht + .4, Math.sin(a) * 1.75], [Math.cos(a) * 1.75, Ht + 3, Math.sin(a) * 1.75], .07, 'brass', 4); }
+    put(new THREE.ConeGeometry(2.4, 3.2, 24), 'copper', 0, Ht + 4.7, 0); const face = put(new THREE.CylinderGeometry(1.5, 1.5, .2, 32).rotateX(Math.PI / 2), 'paint', 0, Ht - 2.2, 4.75);
+    put(new THREE.BoxGeometry(.12, 1.1, .1), 'iron', 0, Ht - 1.8, 4.9); put(new THREE.BoxGeometry(.8, .12, .1), 'iron', .35, Ht - 2.2, 4.9); put(new THREE.CylinderGeometry(1.7, 1.7, .25, 32).rotateX(Math.PI / 2), 'brass', 0, Ht - 2.2, 4.6);
+    cyl([0, Ht - 2.2, .9], [0, Ht - 2.2, 4.5], .25, 'axle');
+    vane.position.set(x, y0 + Ht + 6.8, z); foot = 4.8;
+  } else if (kind === 4) { // a Tesla coil: a stack of glazed insulators wound with copper, the lamp in a glass ball inside a great toroid
+    const Ht = 22; for (let y = 0; y < Ht; y += .9) put(new THREE.CylinderGeometry(2.2 - y / Ht * .6, 1.6 - y / Ht * .5, .55, 24), 'ceramic', 0, y + .3, 0);
+    put(new THREE.CylinderGeometry(1.2, 1.4, Ht, 16), 'axle', 0, Ht / 2, 0);
+    { const pts = []; for (let f = 0; f <= 1; f += .002) { const a = f * TAU * 16, r = 2.35 - f * .6; pts.push(new THREE.Vector3(x + Math.cos(a) * r, y0 + 1 + f * (Ht - 3), z + Math.sin(a) * r)); }
+      const me = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 1200, .12, 6), pileMat('copper')); me.castShadow = true; grp.add(me); }
+    put(new THREE.SphereGeometry(2, 24, 16), 'glass', 0, Ht + 2.2, 0); ly = Ht + 2.2;
+    put(new THREE.TorusGeometry(5.6, 1.3, 20, 64).rotateX(Math.PI / 2), 'copper', 0, Ht + 2.4, 0);
+    for (let k = 0; k < 4; k++) { const a = k * TAU / 4; cyl([Math.cos(a) * 1.8, Ht + .3, Math.sin(a) * 1.8], [Math.cos(a) * 4.6, Ht + 2.4, Math.sin(a) * 4.6], .18, 'iron'); }
+    cyl([0, Ht + 4.2, 0], [0, Ht + 11, 0], .12, 'brass'); put(new THREE.SphereGeometry(.4, 10, 8), 'glow:#58b8ff', 0, Ht + 11.2, 0);
+    vane.position.set(x, y0 + Ht + 9, z); foot = 3;
+  } else if (kind === 5) { // a ship's mast: yards with furled sails, rigging, a crow's nest holding the lamp, a black flag at the truck
+    const Ht = 32; put(new THREE.CylinderGeometry(.5, .95, Ht, 16), 'wood', 0, Ht / 2, 0);
+    const canvas = new THREE.MeshStandardMaterial({ color: '#d8ccb0', roughness: 1 });
+    for (const [y, L] of [[12, 14], [20, 10]]) { put(new THREE.CylinderGeometry(.3, .3, L, 10).rotateZ(Math.PI / 2), 'wood', 0, y, 0); put(new THREE.CylinderGeometry(.55, .55, L * .9, 10).rotateZ(Math.PI / 2), canvas, 0, y - .7, 0);
+      for (const s of [-1, 1]) { cyl([s * L / 2, y, 0], [s * 6.5, 0, 3.5], .03, 'axle', 3); cyl([s * L / 2, y, 0], [s * 6.5, 0, -3.5], .03, 'axle', 3); } }
+    put(new THREE.CylinderGeometry(1.9, 1.6, 1.6, 20, 1, true), 'wood', 0, 25.2, 0).material.side = THREE.DoubleSide; put(new THREE.CylinderGeometry(1.9, 1.9, .2, 20), 'wood', 0, 24.4, 0);
+    put(new THREE.CylinderGeometry(1.0, 1.0, 1.4, 12, 1, true), 'glass', 0, 26.6, 0); ly = 26.6;
+    put(new THREE.ConeGeometry(1.3, 1, 12), 'brass', 0, 27.8, 0);
+    const flag = put(new THREE.BoxGeometry(3, 1.8, .05), new THREE.MeshStandardMaterial({ color: '#111114', roughness: .9, side: THREE.DoubleSide }), 1.6, Ht - .9, 0); flag.rotation.y = .2;
+    put(new THREE.BoxGeometry(.9, .9, .06), new THREE.MeshStandardMaterial({ color: '#e8e4d8' }), 1.6, Ht - .9, .05);
+    vane.position.set(x, y0 + Ht + .5, z); foot = 1.4;
+  } else if (kind === 6) { // a cryo pod stood on end, frost on its shoulders and windows glowing down its length, a cold lamp in its glass crown
+    const Ht = 24, r = 2.8; put(new THREE.CapsuleGeometry(r, Ht - 2 * r, 10, 40), 'hull', 0, Ht / 2, 0);
+    for (let y = 2; y < Ht - 3; y += 2.6) { put(new THREE.TorusGeometry(r + .04, .12, 4, 40).rotateX(Math.PI / 2), 'iron', 0, y, 0);
+      for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + y * .3, w = put(new THREE.BoxGeometry(.2, 1.4, .9), 'glow:#8fe6ff', Math.cos(a) * (r - .02), y + 1.3, Math.sin(a) * (r - .02), -a); w.material.emissiveIntensity = .9; } }
+    for (const a of [.4, 2.5, 4.4]) cyl([Math.cos(a) * 4, 0, Math.sin(a) * 4], [Math.cos(a) * 2.6, Ht * .6, Math.sin(a) * 2.6], .35, 'iron');
+    put(new THREE.CylinderGeometry(2.2, 2.6, .5, 24), 'iron', 0, Ht + .1, 0); put(new THREE.SphereGeometry(2, 24, 14, 0, TAU, 0, Math.PI / 2), 'glass', 0, Ht + .3, 0); ly = Ht + 1.2;
+    vane.position.set(x, y0 + Ht + 3, z); foot = 4.2;
+  }
+  solids.push({ x, z, r: foot });
+  return { ly, vane };
 }

@@ -7,7 +7,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { PX, ramp, hex, h2, fbm, texOf, cobbles, glow } from './px.js';
 import { worldUV, mat, house } from './kit.js';
 import { beamCard } from './fx.js';
-import { makePile, pileAt, pileTop, buildPile } from './piles.js';
+import { makePile, pileAt, pileTop, buildPile, buildTower } from './piles.js';
 import { W, lmAt, nearLM, zoneIdx, zoneOfIsle, inWorld } from './world.js';
 
 export const CH = 80;
@@ -32,7 +32,7 @@ export function isleAt(cx, cz) {
       hx: (hs(cx, cz, 16) - .5) * R * .5, hz: (hs(cx, cz, 17) - .5) * R * .5, ph: [hs(cx, cz, 31) * 6.283, hs(cx, cz, 32) * 6.283, hs(cx, cz, 33) * 6.283],
       name: LM ? LM.name : lh ? nm + ' 등대섬' : nm + NAME_B[Math.floor(hs(cx, cz, 35) * NAME_B.length)] };
     if (LM) { if (LM.goal) { I.goal = true; I.sunk = true; I.dz = -(I.H * 1.6 + .9); } else I.big = LM.i + 1; I.part = LM.part; }
-    if (LM && !LM.goal) { I.pile = makePile(LM.i); I.R = I.r = 30; I.H = .9; }   // the big lighthouses stand on piles of wreckage, not on land (piles.js)
+    if (LM && !LM.goal) { I.pile = makePile(LM.i); I.R = I.r = 30 * I.pile.S; I.H = .9; }   // the big lighthouses stand on piles of wreckage, not on land (piles.js)
     if (!LM && !lh && hs(cx, cz, 60) < (zn === 7 ? .3 : .16)) { I.sunk = true; I.dz = -(I.H * 1.6 + .9); }   // a drowned islet: it only shows once a lighthouse has pushed the water back
     I.zone = zn; I.lift = 0;
     I.shore = R;
@@ -451,21 +451,23 @@ export function buildIsle(I) {
   let lh = null;
   if (I.lp) {
     const { x: lx, z: lz } = I.lp, y0 = H(lx, lz);
+    let gy, vane;
+    if (I.pile) { const T = buildTower(I.pile.kind, g, lx, y0, lz, solids); gy = y0 + T.ly - 1.72; vane = T.vane; }   // each big lighthouse its own tower (piles.js)
+    else {
     B.add(new THREE.CylinderGeometry(2.1, 2.3, .8, 12), MM.stone, lx, y0 + .3, lz);
     const TH = I.big ? 16 : 11, tw = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.45, TH, 24, 1), MM.tower); tw.position.set(lx, y0 + .7 + TH / 2, lz); tw.rotation.y = -I.lp.a - Math.PI / 2; tw.castShadow = tw.receiveShadow = true; g.add(tw);
-    const gy = y0 + .7 + TH;
+    gy = y0 + .7 + TH;
     B.add(new THREE.CylinderGeometry(1.62, 1.02, .5, 20), MM.iron, lx, gy + .05, lz);                       // corbel ring under the gallery
     B.add(new THREE.CylinderGeometry(1.68, 1.68, .12, 24), MM.iron, lx, gy + .36, lz);
     for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283; B.add(new THREE.BoxGeometry(.045, .7, .045), MM.iron, lx + Math.cos(a) * 1.6, gy + .77, lz + Math.sin(a) * 1.6); }
     for (const yy of [.82, 1.1]) B.add(new THREE.TorusGeometry(1.6, .03, 4, 32).rotateX(Math.PI / 2), MM.iron, lx, gy + yy, lz);
     B.add(new THREE.CylinderGeometry(1.0, 1.05, .6, 16), MM.iron, lx, gy + .72, lz);                       // parapet
     const glass = new THREE.Mesh(new THREE.CylinderGeometry(.96, .96, 1.4, 12, 1, true), MM.glass); glass.position.set(lx, gy + 1.72, lz); g.add(glass);
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .95, 10), MM.lens); lens.position.set(lx, gy + 1.72, lz); g.add(lens);
     B.add(new THREE.CylinderGeometry(1.06, 1.06, .1, 16), MM.iron, lx, gy + 2.46, lz);
     B.add(new THREE.SphereGeometry(1.04, 16, 6, 0, 6.283, 0, Math.PI / 2), MM.copper, lx, gy + 2.5, lz);
     B.add(new THREE.SphereGeometry(.17, 8, 6), MM.copper, lx, gy + 3.62, lz);
     B.add(new THREE.CylinderGeometry(.02, .02, 1.0, 4), MM.iron, lx, gy + 4.2, lz);
-    const vane = new THREE.Mesh(new THREE.BoxGeometry(.7, .14, .02), MM.iron); vane.position.set(lx, gy + 4.45, lz); g.add(vane);
+    vane = new THREE.Mesh(new THREE.BoxGeometry(.7, .14, .02), MM.iron); vane.position.set(lx, gy + 4.45, lz); g.add(vane);
     // keeper's cottage, a low stone wall with a gate, the path's pier
     const ca = I.lp.a + (R(13) > .5 ? 1 : -1) * 1.6, cx = lx + Math.cos(ca) * 3.6, cz = lz + Math.sin(ca) * 3.6;
     const ry = -ca + Math.PI / 2, cr = Math.cos(ry), sr = Math.sin(ry); let hy = H(cx, cz); for (const [u, v] of [[-1.35, -1], [1.35, -1], [-1.35, 1], [1.35, 1], [0, 1.1], [0, -1.1]]) hy = Math.max(hy, H(cx + u * cr + v * sr, cz - u * sr + v * cr));
@@ -476,8 +478,11 @@ export function buildIsle(I) {
       B.add(new THREE.BoxGeometry(1.25, .5, .32), MM.stone, wx, H(wx, wz) + .2, wz, -a + Math.PI / 2); }
     if (I.pier) { const { a, e } = I.pier, e1 = e + 3.2; for (let d = e - .6; d < e1; d += .42) B.add(new THREE.BoxGeometry(.36, .08, 1.4), MM.wood, Math.cos(a) * d, Math.max(.5, H(Math.cos(a) * d, Math.sin(a) * d) + .08), Math.sin(a) * d, -a);
       for (let d = e + .3; d < e1; d += 1.5) for (const sgn of [-1, 1]) B.add(new THREE.CylinderGeometry(.07, .07, 1.6, 5), MM.wood, Math.cos(a) * d - Math.sin(a) * .62 * sgn, -.25, Math.sin(a) * d + Math.cos(a) * .62 * sgn); }
+    }
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .95, 10), MM.lens); lens.position.set(lx, gy + 1.72, lz); g.add(lens);
+    if (I.pile) lens.scale.set(2.4, 2, 2.4);
     const p = new THREE.Vector3(I.x + lx, gy + 1.72, I.z + lz);
-    const gl = glow('#fff2c4', 4.5, 1.2); gl.position.set(lx, gy + 1.72, lz); gl.material.depthTest = false; gl.renderOrder = 5; g.add(gl);
+    const gl = glow('#fff2c4', I.pile ? 9 : 4.5, 1.2); gl.position.set(lx, gy + 1.72, lz); gl.material.depthTest = false; gl.renderOrder = 5; g.add(gl);
     let fxm = null; if (I.big) { lens.material = lens.material.clone(); const ia = I.lp.a + Math.PI + .5; fxm = I.pile ? buildPart(I.big, B, g, H, MM, I.pile.part.x, I.pile.part.z, I.pile.part.ang, solids, 0, true) : buildPart(I.big, B, g, H, MM, lx + Math.cos(ia) * 10, lz + Math.sin(ia) * 10, ia, solids); }
     lh = { p, bm: I.big ? beamCard(130, 1.1, 18, '#ffe6a8', { k: .6, fall: 1.1 }) : beamCard(75, .9, 13, '#fff0c8', { k: .45, fall: 1.2 }), ph: h2(I.cx, I.cz, 19) * 6, vane, lens, gl, big: !!I.big, on: true, p0y: p.y, fx: fxm };
   }
