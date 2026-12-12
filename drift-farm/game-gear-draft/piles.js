@@ -217,7 +217,7 @@ export function pileMat(name) {
   else if (name.startsWith('glow')) { const c = name.split(':')[1] || '#8fe6ff'; m = new THREE.MeshStandardMaterial({ color: c, emissive: new THREE.Color(c), emissiveIntensity: 1.2, roughness: .3 }); }
   else { const K = KIND[name]; m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .7, metalness: .5 });
     m.onBeforeCompile = sh => {
-      sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n { vec4 w0 = vec4(transformed, 1.); vec3 n0 = objectNormal;\n#ifdef USE_INSTANCING\n w0 = instanceMatrix * w0; n0 = mat3(instanceMatrix) * n0;\n#endif\n vWP = (modelMatrix * w0).xyz; vWN = normalize(mat3(modelMatrix) * n0); }');
       sh.fragmentShader = 'varying vec3 vWP; varying vec3 vWN;\n' + NOISE + '\n' + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 wn = normalize(vWN); const float DOT = 18.; vec3 P = (floor(vWP * DOT) + .5) / DOT; float sd = ${(K.seed || 0).toFixed(1)};
@@ -407,6 +407,7 @@ export function buildPile(P, grp, solids, groundAt) {
       if (d.tip) { me.rotation.set(0, d.ang, Math.PI / 2, 'YXZ'); put(blobGeo(d.h * 1.6, d.x * 5 + d.z), 'toxic', d.x + Math.cos(-d.ang) * d.h * 1.3, Math.max(d.y, .1) + .03, d.z + Math.sin(-d.ang) * d.h * 1.3); } }
   }
   if (P.overgrow) overgrow(P, grp);
+  else dress(P, grp, solids);
 }
 
 // a seeded random stream
@@ -423,7 +424,7 @@ function blobGeo(r, seed) { const R = rng(seed), ph = [R() * TAU, R() * TAU, R()
 const GREENS = [[.1, .21, .07], [.14, .28, .08], [.2, .35, .1], [.27, .4, .12], [.17, .3, .11], [.33, .42, .14], [.12, .24, .1], [.3, .3, .12]];
 export function leafCloud(detail = 1) {
   const geo = new THREE.IcosahedronGeometry(1, detail), pa = geo.attributes.position, R0 = rng(3);
-  for (let i = 0; i < pa.count; i++) { const k = .78 + R0() * .4; pa.setXYZ(i, pa.getX(i) * k, pa.getY(i) * k, pa.getZ(i) * k); }
+  const seen = {}; for (let i = 0; i < pa.count; i++) { const key = [pa.getX(i), pa.getY(i), pa.getZ(i)].map(v => v.toFixed(3)).join(), k = seen[key] ?? (seen[key] = .78 + R0() * .4); pa.setXYZ(i, pa.getX(i) * k, pa.getY(i) * k, pa.getZ(i) * k); }
   geo.computeVertexNormals();
   const items = [], R = rng(detail * 17 + 5);
   return { R,
@@ -586,4 +587,113 @@ export function buildTower(kind, grp, x, y0, z, solids) {
   }
   solids.push({ x, z, r: foot });
   return { ly, vane };
+}
+
+// ———————————————————————————— dressing ————————————————————————————
+// every pile but the seed island gets its concept spread over its tops and out across the sea around it
+function inst(geo, mat, max) {
+  const me = new THREE.InstancedMesh(geo, typeof mat === 'string' ? pileMat(mat) : mat, max), o = new THREE.Object3D(), c = new THREE.Color(); let n = 0;
+  me.castShadow = me.receiveShadow = true;
+  return { me, get n() { return n; },
+    add(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx, col) { if (n >= max) return; o.position.set(x, y, z); o.rotation.set(rx, ry, rz, 'YXZ'); o.scale.set(sx, sy, sz); o.updateMatrix(); me.setMatrixAt(n, o.matrix); if (col) me.setColorAt(n, c.set(col)); n++; },
+    build(grp) { me.count = n; if (n) grp.add(me); return me; } };
+}
+function jitterGeo(geo, k, seed) { const p = geo.attributes.position, R = rng(seed), seen = {}; for (let i = 0; i < p.count; i++) { const key = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(3)).join(), f = seen[key] ?? (seen[key] = 1 - k / 2 + R() * k); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f); } geo.computeVertexNormals(); return geo; }
+function dress(P, grp, solids) {
+  const R = rng(P.kind * 31 + 7), TOP = P.top, all = [];
+  let r0 = 0; for (let a = 0; a < TAU; a += TAU / 90) for (let r = 90; r > 0; r -= 1) if (pileAt(P, Math.cos(a) * r, Math.sin(a) * r).h > -50) { r0 = Math.max(r0, r); break; }
+  const W = 44, r1 = r0 + W;
+  // n tries spread over the sea ring, denser near the pile; fn(x, z, weight)
+  const sea = (n, fn, pow = 1.2) => { for (let k = 0; k < n; k++) { const r = r0 * .55 + R() * (r1 - r0 * .55), a = R() * TAU, w = Math.pow(clamp(1 - (r - r0) / W, 0, 1), pow); if (R() > w + .02) continue;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r; if (pileAt(P, x, z).h > .3) continue; fn(x, z, w); } };
+  // n tries over the walkable tops (not the stairs, not round the tower); fn(x, y, z, piece)
+  const top = (n, fn) => { for (let k = 0; k < n; k++) { const r = Math.sqrt(R()) * r0, a = R() * TAU, x = Math.cos(a) * r, z = Math.sin(a) * r, q = pileAt(P, x, z);
+    if (q.h < .5 || !q.p || q.p.step || q.p.t === 'spiral' && R() < .6) continue; if (q.p === TOP && Math.hypot(x - TOP.x, z - TOP.z) < 6.5) continue;
+    if (P.list.some(s => s.step && Math.hypot(s.x - x, s.z - z) < 2.2)) continue; fn(x, q.h, z, q.p); } };
+  const edge = (n, fn) => { for (let k = 0; k < n; k++) { const r = Math.sqrt(R()) * r0, a = R() * TAU, x = Math.cos(a) * r, z = Math.sin(a) * r, h = pileAt(P, x, z).h; if (h < 1) continue;
+    const b = R() * TAU, ex = x + Math.cos(b) * .9, ez = z + Math.sin(b) * .9, h2 = pileAt(P, ex, ez).h; if (h - h2 > 1.5) fn(ex, h, ez, h - Math.max(h2, 0)); } };
+  const tube = (pts, r, m) => { const me = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 4, r, 6), typeof m === 'string' ? pileMat(m) : m); me.castShadow = true; grp.add(me); return me; };
+  const solid = (x, z, r) => solids.push({ x, z, r });
+  const out = (...a) => all.push(...a);
+  const k = P.kind;
+
+  if (k === 0) {   // 신호: a forest of small aerials and dishes, cables everywhere, a sea of buoys and drowned antennas
+    const rod = inst(new THREE.CylinderGeometry(.05, .07, 1, 5).translate(0, .5, 0), 'iron', 3000), bar = inst(new THREE.BoxGeometry(1, .05, .05), 'iron', 3000);
+    const dish = inst(dishGeo(1, .3), 'paint', 400); dish.me.material.side = THREE.DoubleSide;
+    const lamp = inst(new THREE.SphereGeometry(.12, 6, 4), 'glow:#ff4a2a', 600);
+    top(1400, (x, y, z) => { const r = R(); if (r < .45) { const h = 2 + R() * 5; rod.add(x, y, z, 0, 0, 0, 1, h, 1); for (let j = 1; j < 4; j++) if (R() < .7) bar.add(x, y + h * j / 4, z, 0, R() * TAU, 0, .8 + R() * 1.4, 1, 1); if (R() < .4) lamp.add(x, y + h + .05, z); }
+      else if (r < .6) dish.add(x, y + .9, z, -.6 - R() * .5, R() * TAU, 0, .7 + R() * 1.1); });
+    const cab = new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: .6 });
+    for (let j = 0; j < 70; j++) { const a = R() * TAU, b = a + (R() - .5) * 2, ra = R() * r0, rb = R() * r0, A = [Math.cos(a) * ra, 0, Math.sin(a) * ra], B = [Math.cos(b) * rb, 0, Math.sin(b) * rb];
+      A[1] = pileAt(P, A[0], A[2]).h; B[1] = pileAt(P, B[0], B[2]).h; if (A[1] < 0 || B[1] < 0) continue; const pts = [];
+      for (let u = 0; u <= 1; u += .1) { const x = A[0] + (B[0] - A[0]) * u, z = A[2] + (B[2] - A[2]) * u, g = Math.max(pileAt(P, x, z).h, -.3); pts.push(new THREE.Vector3(x, Math.max(g + .15, A[1] + (B[1] - A[1]) * u + 3.5 - 14 * u * (1 - u) + 3.5 * 0) , z)); }
+      tube(pts, .06 + R() * .07, cab); }
+    const buoy = inst(new THREE.SphereGeometry(.6, 12, 8), new THREE.MeshStandardMaterial({ color: '#fff', roughness: .5 }), 500), pole = inst(new THREE.CylinderGeometry(.05, .05, 1.6, 5).translate(0, .8, 0), 'iron', 500);
+    sea(2600, (x, z) => { const r = R(); if (r < .3) { buoy.add(x, .15, z, 0, 0, 0, 1, 1, 1, R() < .5 ? '#d8402a' : '#efe9dc'); pole.add(x, .4, z, (R() - .5) * .3, 0, (R() - .5) * .3); lamp.add(x, 2.05, z); }
+      else if (r < .38) { dish.add(x, -.2, z, -1 - R() * .8, R() * TAU, 0, 1.5 + R() * 2.5); if (R() < .3) solid(x, z, 1.5); }
+      else if (r < .6) { const h = 4 + R() * 9, t = (R() - .5) * 1.2; rod.add(x, -1, z, 0, R() * TAU, t, 1.6, h, 1.6); for (let j = 1; j < 4; j++) bar.add(x - Math.sin(t) * h * j / 4, -1 + Math.cos(t) * h * j / 4, z, 0, R() * TAU, 0, 1.4, 1.5, 1.5); } });
+    for (let j = 0; j < 30; j++) { const a = R() * TAU, r = r0 + R() * W * .7, pts = []; for (let u = 0; u < 1; u += .06) { const aa = a + u * (R() * .02 + .25), rr = r + Math.sin(u * 9) * 2; pts.push(new THREE.Vector3(Math.cos(aa) * rr, .12, Math.sin(aa) * rr)); } tube(pts, .1, cab); }
+    out(rod, bar, dish, lamp, buoy, pole);
+  } else if (k === 2) {   // 약손: debris from the crash strewn far out, crates and vials in the water, the slick spreading
+    const crate = inst(new THREE.BoxGeometry(1, 1, 1), 'paint', 600), plate = inst(new THREE.BoxGeometry(1, .08, 1), 'burnt', 900), drum = inst(new THREE.CylinderGeometry(.3, .3, .9, 12), 'drum', 500);
+    const vial = inst(new THREE.CapsuleGeometry(.1, .3, 3, 8).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#fff', roughness: .3 }), 2500);
+    const slick = new THREE.InstancedMesh(blobGeo(1, 9), pileMat('slick'), 300); let ns = 0; const o = new THREE.Object3D();
+    sea(3200, (x, z, w) => { const r = R(); if (r < .2) crate.add(x, .05, z, (R() - .5) * .5, R() * TAU, (R() - .5) * .5, .7 + R() * .8); else if (r < .45) plate.add(x, .1, z, (R() - .5) * .2, R() * TAU, (R() - .5) * .2, 1 + R() * 3, 1, .6 + R() * 2);
+      else if (r < .6) drum.add(x, .1, z, Math.PI / 2, R() * TAU, 0); else if (r < .9) vial.add(x, .14, z, 0, R() * TAU, 0, 1, 1, 1, ['#f2f2ee', '#d83a32', '#7fd8ff', '#f2f2ee', '#ffd23a'][Math.floor(R() * 5)]);
+      else if (ns < 300) { o.position.set(x, .1 + R() * .02, z); o.rotation.set(0, R() * TAU, 0); const s = 2 + R() * 6 * w; o.scale.set(s, 1, s); o.updateMatrix(); slick.setMatrixAt(ns++, o.matrix); } });
+    slick.count = ns; grp.add(slick);
+    top(900, (x, y, z) => { const r = R(); if (r < .3) plate.add(x, y + .05, z, (R() - .5) * .3, R() * TAU, (R() - .5) * .3, .6 + R() * 1.6, 1, .5 + R()); else if (r < .7) vial.add(x, y + .1, z, 0, R() * TAU, 0, 1, 1, 1, ['#f2f2ee', '#d83a32', '#7fd8ff'][Math.floor(R() * 3)]); else if (r < .8) crate.add(x, y + .35, z, 0, R() * TAU, 0, .7); else if (r < .86) drum.add(x, y + .45, z, 0, R() * TAU, 0); });
+    out(crate, plate, drum, vial);
+  } else if (k === 3) {   // 톱니: the sea is a scrapyard of gears, standing, leaning, lying awash; bolts and nuts over every top
+    const G = [6, 9, 14, 20].map((N, i) => inst(gearGeo({ ro: 1, dp: .2, N, ph: 0, holes: i > 1 ? 4 + i : 0, ph2: .2 }, .25).translate(0, -.125, 0), i % 2 ? 'iron2' : 'iron', 400));
+    const nut = inst(new THREE.CylinderGeometry(.25, .25, .2, 6), 'iron', 2500), bolt = inst(new THREE.CylinderGeometry(.08, .08, 1, 6).translate(0, .5, 0), 'axle', 1200);
+    sea(2400, (x, z, w) => { const g = G[Math.floor(R() * 4)], s = .8 + R() * R() * 3.6 * (.5 + w), r = R();
+      if (r < .45) g.add(x, s * (R() * .7 - .1), z, Math.PI / 2 + (R() - .5) * .6, R() * TAU, 0, s);   // standing on edge, partly sunk
+      else if (r < .85) g.add(x, .12 + R() * .3, z, (R() - .5) * .15, R() * TAU, (R() - .5) * .15, s); else nut.add(x, .05, z, 0, R() * TAU, 0, 2 + R() * 4, 2 + R() * 3, 2 + R() * 4);
+      if (s > 2.5) solid(x, z, s * .6); });
+    top(2600, (x, y, z) => { const r = R(); if (r < .45) nut.add(x, y + .1, z, 0, R() * TAU, 0, .8 + R() * .8); else if (r < .65) bolt.add(x, y, z, (R() - .5) * 1.2, R() * TAU, 0, 1, .4 + R(), 1); else if (r < .85) G[Math.floor(R() * 2)].add(x, y + .14, z, 0, R() * TAU, 0, .4 + R() * .9); });
+    for (let j = 0; j < 26; j++) { const a = R() * TAU, r = r0 * (.3 + R() * .8), x = Math.cos(a) * r, z = Math.sin(a) * r, y = pileAt(P, x, z).h; if (y < 1) continue; const pts = [];   // chains hanging down the sides into the water
+      const b = R() * TAU; for (let u = 0; u <= 1; u += .1) pts.push(new THREE.Vector3(x + Math.cos(b) * u * 6, y - u * u * (y + 1.5), z + Math.sin(b) * u * 6)); tube(pts, .12, 'iron2'); }
+    out(...G, nut, bolt);
+  } else if (k === 4) {   // 번개: a field of lightning rods and glassy fulgurite spikes, insulator stacks, all humming
+    const rod = inst(new THREE.ConeGeometry(.22, 1, 6).translate(0, .5, 0), 'copper', 1400), tip = inst(new THREE.SphereGeometry(.18, 8, 6), 'glow:#bfe8ff', 1400);
+    const disc = inst(new THREE.CylinderGeometry(.55, .32, .24, 14), 'ceramic', 3000);
+    const glassM = new THREE.MeshStandardMaterial({ color: '#cfe6ff', emissive: new THREE.Color('#5fa8ff'), emissiveIntensity: .35, roughness: .08, metalness: .1, transparent: true, opacity: .75, flatShading: true });
+    const shard = inst(jitterGeo(new THREE.ConeGeometry(.35, 1, 5, 2).translate(0, .5, 0), .3, 4), glassM, 3000);
+    const stack = (x, y, z, n, s = 1) => { for (let i = 0; i < n; i++) disc.add(x, y + i * .3 * s, z, 0, 0, 0, s); rod.add(x, y + n * .3 * s, z, 0, 0, 0, .7 * s, 1.5 * s, .7 * s); tip.add(x, y + n * .3 * s + 1.5 * s, z, 0, 0, 0, s); };
+    sea(2800, (x, z, w) => { const r = R(); if (r < .3) { const h = 3 + R() * 12 * (.4 + w); rod.add(x, -.5, z, (R() - .5) * .1, 0, (R() - .5) * .1, 1 + h * .05, h, 1 + h * .05); tip.add(x, h - .4, z, 0, 0, 0, 1.4); if (h > 8) solid(x, z, .8); }
+      else if (r < .75) { const n = 1 + Math.floor(R() * 4); for (let i = 0; i < n; i++) { const s = .8 + R() * 3.5; shard.add(x + (R() - .5) * 2, -.3, z + (R() - .5) * 2, (R() - .5) * .7, R() * TAU, (R() - .5) * .7, s * .7, s, s * .7); } }
+      else stack(x, -.4, z, 4 + Math.floor(R() * 8), .9 + R() * .8); });
+    top(1300, (x, y, z) => { const r = R(); if (r < .35) shard.add(x, y - .05, z, (R() - .5) * .6, R() * TAU, (R() - .5) * .6, .4 + R() * .7, .6 + R() * 1.4, .4 + R() * .7); else if (r < .5) stack(x, y + .1, z, 2 + Math.floor(R() * 4), .7); else if (r < .62) { rod.add(x, y, z, 0, 0, 0, .5, 2 + R() * 3, .5); } });
+    const wire = pileMat('copper');
+    for (let j = 0; j < 36; j++) { const a = R() * TAU, r = r0 * (.4 + R() * .55), x = Math.cos(a) * r, z = Math.sin(a) * r, y = pileAt(P, x, z).h; if (y < 1) continue; const pts = [], rr = .6 + R() * .5;   // coiled cable spools lying on the tops
+      for (let u = 0; u < 6 * TAU; u += .5) pts.push(new THREE.Vector3(x + Math.cos(u) * rr, y + .15 + u * .012, z + Math.sin(u) * rr)); tube(pts, .07, wire); }
+    out(rod, tip, disc, shard);
+  } else if (k === 5) {   // 조타륜: a ship graveyard: masts standing out of the water, hull ribs, planks and barrels adrift; rope and cargo on the wheel
+    const plank = inst(new THREE.BoxGeometry(2.4, .12, .32), 'wood', 3500), barrel = inst(new THREE.CylinderGeometry(.42, .42, 1.1, 12), 'wood', 900), crate = inst(new THREE.BoxGeometry(1, 1, 1), 'wood', 600);
+    const rib = inst(new THREE.TorusGeometry(1, .06, 5, 16, Math.PI * .9), 'wood', 700), coil = inst(new THREE.TorusGeometry(.45, .12, 5, 14).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#8a7350', roughness: 1 }), 700);
+    sea(3400, (x, z, w) => { const r = R(); if (r < .5) plank.add(x, .1, z, (R() - .5) * .1, R() * TAU, (R() - .5) * .1, .5 + R() * 1.4, 1, 1 + R());
+      else if (r < .68) barrel.add(x, .15, z, Math.PI / 2 * (R() < .6 ? 1 : 0), R() * TAU, 0); else if (r < .78) crate.add(x, .05, z, (R() - .5) * .4, R() * TAU, (R() - .5) * .4, .7 + R() * .6); });
+    for (let j = 0; j < 22; j++) { const a = R() * TAU, r = r0 + 6 + R() * W * .8, cx = Math.cos(a) * r, cz = Math.sin(a) * r, ang = R() * TAU, L = 10 + R() * 14, tilt = (R() - .5) * .5;   // a sunken hull: ribs + a mast
+      for (let u = -L / 2; u <= L / 2; u += 1.6) { const s = 3.2 * Math.sqrt(1 - (2 * u / L) ** 2) + .4; rib.add(cx + Math.cos(ang) * u, -s * .35, cz + Math.sin(ang) * u, tilt, -ang + Math.PI / 2, Math.PI, s, s, s); }
+      const H = 8 + R() * 10, m = new THREE.Mesh(new THREE.CylinderGeometry(.18, .3, H, 8), pileMat('wood')); m.position.set(cx, H / 2 - 2, cz); m.rotation.set((R() - .5) * .6, 0, (R() - .5) * .6); m.castShadow = true; grp.add(m);
+      const y = new THREE.Mesh(new THREE.CylinderGeometry(.1, .1, 4 + R() * 3, 6).rotateZ(Math.PI / 2), pileMat('wood')); y.position.set(0, H * .3, 0); y.rotation.y = R() * TAU; y.rotation.z = (R() - .5) * .5; m.add(y); solid(cx, cz, 1.2); solid(cx + Math.cos(ang) * L * .3, cz + Math.sin(ang) * L * .3, 2.5); solid(cx - Math.cos(ang) * L * .3, cz - Math.sin(ang) * L * .3, 2.5); }
+    top(1500, (x, y, z) => { const r = R(); if (r < .3) coil.add(x, y + .12, z, 0, R() * TAU, 0, .8 + R() * .7); else if (r < .5) barrel.add(x, y + .55, z, 0, R() * TAU, 0); else if (r < .65) crate.add(x, y + .4, z, 0, R() * TAU, 0, .8); else if (r < .85) plank.add(x, y + .07, z, 0, R() * TAU, 0, .6 + R() * .6); });
+    const rope = new THREE.MeshStandardMaterial({ color: '#7d6a4a', roughness: 1 });
+    edge(160, (x, y, z, d) => { const pts = []; for (let u = 0; u <= 1; u += .2) pts.push(new THREE.Vector3(x + Math.sin(u * 3) * .2, y - u * d * (.4 + R() * .6), z)); tube(pts, .05, rope); });
+    out(plank, barrel, crate, rib, coil);
+  } else if (k === 6) {   // 동면: everything frozen: frost on every top, icicles off every edge, a sea of ice floes and bergs with pods locked inside
+    const iceM = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .25, metalness: 0, flatShading: true });
+    const floe = inst(jitterGeo(new THREE.IcosahedronGeometry(1, 1), .35, 11), iceM, 4000), berg = inst(jitterGeo(new THREE.IcosahedronGeometry(1, 2), .3, 12), iceM, 120);
+    const frost = inst(jitterGeo(new THREE.IcosahedronGeometry(1, 0), .3, 13), iceM, 5000), icicle = inst(new THREE.ConeGeometry(.14, 1, 5).rotateX(Math.PI).translate(0, -.5, 0), new THREE.MeshStandardMaterial({ color: '#dff4ff', roughness: .1, transparent: true, opacity: .85 }), 4000);
+    const pod = inst(new THREE.CapsuleGeometry(1, 3, 6, 16).rotateZ(Math.PI / 2), 'hull', 60), win = inst(new THREE.BoxGeometry(1.2, .7, .15), 'glow:#8fe6ff', 60);
+    const ICE = ['#f4fbff', '#e6f4fb', '#d6ecf7', '#c4e2f2', '#eef8ff'];
+    sea(5200, (x, z, w) => { const s = .8 + R() * R() * 6 * (.4 + w); floe.add(x, .05, z, (R() - .5) * .1, R() * TAU, (R() - .5) * .1, s, .18 + R() * .15, s * (.6 + R() * .5), ICE[Math.floor(R() * 5)]); });
+    for (let j = 0; j < 46; j++) { const a = R() * TAU, r = r0 + 4 + R() * W, x = Math.cos(a) * r, z = Math.sin(a) * r, s = 2.5 + R() * 6; berg.add(x, s * .15, z, 0, R() * TAU, 0, s, s * (.9 + R() * 1.2), s * (.7 + R() * .5), ICE[Math.floor(R() * 3)]); solid(x, z, s * .9);
+      if (j < 30 && R() < .7) { const t = R() * TAU; pod.add(x + Math.cos(t) * s * .6, s * .3, z + Math.sin(t) * s * .6, (R() - .5) * .6, R() * TAU, (R() - .5) * .8, .9); } }
+    top(4200, (x, y, z) => { const s = .3 + R() * .7; frost.add(x, y + s * .1, z, 0, R() * TAU, 0, s, s * .35, s, ICE[Math.floor(R() * 5)]); });
+    edge(1800, (x, y, z, d) => { const n = 2 + Math.floor(R() * 4); for (let i = 0; i < n; i++) icicle.add(x + (R() - .5) * .8, y - .05, z + (R() - .5) * .8, 0, 0, 0, .6 + R() * .8, Math.min(d * .7, .4 + R() * 2.6), .6 + R() * .8); });
+    out(floe, berg, frost, icicle, pod, win);
+  }
+  for (const a of all) a.build(grp);
 }
