@@ -80,28 +80,50 @@ export function makePile(i, S = 2) {
     deco.push({ k: 'dish', x: -12, z: 25, ro: 10, tilt: 1.1, yaw: .4, y: 1, mat: 'paint' });                                                  // a second dish, toppled into the sea
     for (const a of [1.6, 3.9, 5.6]) deco.push({ k: 'mast', x: Math.cos(a) * 16.3, z: Math.sin(a) * 16.3, y: 3.2, h: 9 + (a % 2) * 3, mat: 'paint' });
     P.top = L[1]; P.part = { x: -20.5, z: -5, ang: Math.atan2(-5, -20.5) + Math.PI / 2 };
-  } else if (i === 1) {   // 씨앗의 등대: concrete seed silos on a foundation pad, gardens gone wild on their roofs
-    L.push({ t: 'disc', x: 0, z: 0, r: 22, top: 1.4, bot: -3, mat: 'concrete', green: true });
-    const S3 = { t: 'disc', x: -7.5, z: -3, r: 5, top: 4.6, bot: 1.4, mat: 'concrete', green: true, silo: true }, S2 = { t: 'disc', x: 2.5, z: -8.5, r: 5, top: 7.4, bot: 1.4, mat: 'concrete', green: true, silo: true };
-    const S1 = { t: 'disc', x: 4.5, z: 3, r: 5.8, top: 10.4, bot: 1.4, mat: 'concrete', silo: true }, S4 = { t: 'disc', x: -6, z: 9, r: 3.6, top: 6.2, bot: 1.4, mat: 'concrete', green: true, silo: true };
+  } else if (i === 1) {   // 씨앗의 등대: seed silos on a foundation pad, swallowed whole by the garden they were built to keep
+    L.push({ t: 'disc', x: 0, z: 0, r: 22, top: 1.4, bot: -3, mat: 'vine', green: true });
+    const S3 = { t: 'disc', x: -7.5, z: -3, r: 5, top: 4.6, bot: 1.4, mat: 'vine', green: true, silo: true }, S2 = { t: 'disc', x: 2.5, z: -8.5, r: 5, top: 7.4, bot: 1.4, mat: 'vine', green: true, silo: true };
+    const S1 = { t: 'disc', x: 4.5, z: 3, r: 5.8, top: 10.4, bot: 1.4, mat: 'vine', silo: true }, S4 = { t: 'disc', x: -6, z: 9, r: 3.6, top: 6.2, bot: 1.4, mat: 'vine', green: true, silo: true };
     L.push(S3, S2, S1, S4);
     arcSteps(L, S3.x, S3.z, S3.r + .6, S3.r + .6, 2.0, .26, 1.4, 4.6, { kind: 'box', w: 1.6, d: 1.5, radial: true, mat: 'concrete', base: 1.4 });
     arcSteps(L, S2.x, S2.z, S2.r + .6, S2.r + .6, 3.0, -.27, 4.6, 7.4, { kind: 'box', w: 1.6, d: 1.5, radial: true, mat: 'concrete', base: 1.4 });
     arcSteps(L, S1.x, S1.z, S1.r + .6, S1.r + .6, 4.5, .23, 7.4, 10.4, { kind: 'box', w: 1.6, d: 1.5, radial: true, mat: 'concrete', base: 1.4 });
     deco.push({ k: 'dome', x: 10, z: 11, r: 5, y: 1.4, mat: 'glass' }); P.solids.push({ x: 10, z: 11, r: 5 });
-    deco.push({ k: 'fallen', x: -21, z: 24, r: 4, len: 16, ang: .5, tilt: .18, y: -.6, mat: 'concrete' });
-    P.top = S1; P.part = { x: 10, z: -13, ang: Math.atan2(-13, 10) + Math.PI / 2 };
-  } else if (i === 2) {   // 약손의 등대: a cross of white hospital blocks stepping down to the sea, a red cross from the air
-    L.push({ t: 'box', x: 0, z: 0, w: 10, d: 10, ang: 0, top: 10.4, bot: -3, mat: 'paint', med: true });
+    deco.push({ k: 'fallen', x: -21, z: 24, r: 4, len: 16, ang: .5, tilt: .18, y: -.6, mat: 'vine' });
+    P.overgrow = true; P.top = S1; P.part = { x: 10, z: -13, ang: Math.atan2(-13, 10) + Math.PI / 2 };
+  } else if (i === 2) {   // 약손의 등대: the hospital ship came down here: a cross of white ward blocks, two arms torn off, burnt, leaking its medicine into the sea
+    L.push({ t: 'box', x: 0, z: 0, w: 10, d: 10, ang: 0, top: 10.4, bot: -3, mat: 'burnt', med: true });
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
-      L.push({ t: 'box', x: c * 8, z: s * 8, w: 6, d: 8, ang: a, top: 7.4, bot: -3, mat: 'paint', med: true });
-      L.push({ t: 'box', x: c * 14, z: s * 14, w: 6, d: 8, ang: a, top: 4.4, bot: -3, mat: 'paint', med: true });
-      L.push({ t: 'box', x: c * 19.5, z: s * 19.5, w: 5, d: 8, ang: a, top: 1.4, bot: -3, mat: 'paint', med: true }); }
-    // the stair climbs the east arm, one flight per tier
+      if (k === 0 || k === 1) {   // east (the stair) and south (the 조각 building) are still whole
+        L.push({ t: 'box', x: c * 8, z: s * 8, w: 6, d: 8, ang: a, top: 7.4, bot: -3, mat: 'paint', med: true });
+        L.push({ t: 'box', x: c * 14, z: s * 14, w: 6, d: 8, ang: a, top: 4.4, bot: -3, mat: 'paint', med: true });
+        L.push({ t: 'box', x: c * 19.5, z: s * 19.5, w: 5, d: 8, ang: a, top: 1.4, bot: -3, mat: k ? 'paint' : 'burnt', med: true }); }
+      else if (k === 2) {         // west: only the stump of the arm is left, the rest lies broken in the water
+        L.push({ t: 'box', x: c * 8, z: s * 8, w: 6, d: 8, ang: a, top: 7.4, bot: -3, mat: 'burnt', med: true, dark: true }); }
+      else {                      // north: the second tier slumped into a ramp, the tip is gone
+        L.push({ t: 'box', x: c * 8, z: s * 8, w: 6, d: 8, ang: a, top: 7.4, bot: -3, mat: 'paint', med: true });
+        L.push({ t: 'box', x: c * 14, z: s * 14, w: 6, d: 8, ang: a, top: 4.4, top1: 1.2, bot: -3, mat: 'burnt', med: true, dark: true }); } }
     lineSteps(L, 21.6, 0, 17.4, 0, 1.4, 4.4, { kind: 'box', w: .8, d: 3, mat: 'paint', post: false });
     lineSteps(L, 16.4, 0, 11.4, 0, 4.4, 7.4, { kind: 'box', w: .8, d: 3, mat: 'paint', post: false });
     lineSteps(L, 10.4, 0, 5.4, 0, 7.4, 10.4, { kind: 'box', w: .8, d: 3, mat: 'paint', post: false });
+    // the torn-off pieces, tipped and half sunk
+    deco.push({ k: 'block', x: -15.5, z: 1.5, w: 6.5, h: 9, d: 8, ang: .25, tilt: .55, y: 1.2, mat: 'burnt' }); P.solids.push({ x: -15.5, z: 1.5, r: 5 });
+    deco.push({ k: 'block', x: -23, z: -4, w: 5, h: 7, d: 8, ang: -.5, tilt: -.9, y: -.8, mat: 'paint' }); P.solids.push({ x: -23, z: -4, r: 4.5 });
+    deco.push({ k: 'block', x: 3, z: -21, w: 5, h: 6, d: 8, ang: 1.9, tilt: .7, y: -.6, mat: 'burnt' }); P.solids.push({ x: 3, z: -21, r: 4.5 });
     deco.push({ k: 'block', x: -12, z: -22, w: 9, h: 6, d: 7, ang: .5, tilt: .35, y: 0, mat: 'paint' }); P.solids.push({ x: -12, z: -22, r: 5 });
+    // girders sticking out of the broken ends
+    for (const [x, y, z, dx, dy, dz] of [[-11, 6.4, 2.5, -3.5, .6, .4], [-11, 5, -1.5, -4, -1.2, -.8], [-11, 2.6, 3, -3, 1.6, 1.2], [-1.5, 3.2, -17, .6, .3, -3.5], [2, 1.8, -17, -.4, 1.4, -3], [-11, 7, -3, -2.5, 2, -.5]])
+      deco.push({ k: 'strut', a: [x, y, z], b: [x + dx, y + dy, z + dz], r: .16, mat: 'iron' });
+    // holes blown through the walls
+    for (const b of [{ x: -5, z: 1.5, y: 8.4, w: 3.6, h: 2.4, ang: Math.PI }, { x: 1.5, z: -5, y: 8.7, w: 3, h: 2, ang: -Math.PI / 2 }, { x: -8, z: 4, y: 4.2, w: 3, h: 2.6, ang: Math.PI / 2 }, { x: 4, z: -14, y: 2.4, w: 2, h: 1.8, ang: 0 }, { x: 14, z: -4, y: 2.2, w: 2, h: 1.6, ang: -Math.PI / 2 }])
+      deco.push({ k: 'breach', ...b });
+    // medicine spilling out: green streams down the walls, pools on the roofs, a slick on the sea, drums of it, a haze over it all
+    for (const d of [[-5.05, 1.5, 8, 7.4, Math.PI], [-8, 4.05, 4.5, 0, Math.PI / 2], [1.5, -5.05, 9, 7.4, -Math.PI / 2], [4.05, -14, 2.4, 0, 0], [-11.05, 0, 6.6, 0, Math.PI]]) deco.push({ k: 'drip', x: d[0], z: d[1], y1: d[2], y0: d[3] - .2, w: 1.1, ang: d[4] });
+    for (const [x, z, y, r] of [[-8, -1, 7.42, 1.8], [2.5, -3, 10.42, 1.1], [-10.5, 2, 7.42, .9], [19, 2, 1.42, 1.1]]) deco.push({ k: 'pool', x, z, y, r });
+    for (const [x, z, r] of [[-22, 2, 9], [-17, -12, 6], [-4, -25, 7.5], [-27, -11, 5], [8, -27, 4.5], [-24, 13, 4], [-30, 4, 4.5]]) deco.push({ k: 'slick', x, z, r, y: .06 });
+    for (const [x, z, y, tip, ang] of [[-9.6, -2.6, 7.4, 0, 0], [-9.2, -1.4, 7.4, 1, .6], [-8.4, -3.2, 7.4, 0, 0], [1, -14.5, 2.5, 1, 1.9], [-1.4, -12.8, 3.45, 0, 0], [-19.5, 6, -.2, 1, .4], [-26, -1, -.1, 1, 2.2], [-6, -24, .1, 1, 1], [-14, -16, -.2, 0, 0], [18.6, -2.2, 1.4, 0, 0], [19.4, -2.8, 1.4, 0, 0], [7, -17, .1, 1, 2.6]])
+      { deco.push({ k: 'drum', x, z, y, r: .15, h: .45, tip, ang }); if (y > 1) P.solids.push({ x, z, r: .45 }); }
+    for (const [x, z, y, r] of [[-22, 2, .8, 4.5], [-17, -12, 1, 3.5], [-4, -25, .8, 4], [-8, -1, 8.4, 1.8], [-12, -3, 3, 3]]) deco.push({ k: 'fume', x, z, y, r });
     P.top = L[0]; P.part = { x: 0, z: 14, ang: Math.PI / 2 };
   } else if (i === 3) {   // 톱니의 등대: flat iron gears stacked off-centre like a collapsed gear train
     const g = (o) => ({ t: 'gear', mat: 'iron', big: true, ...o });
@@ -170,8 +192,14 @@ const KIND = {
   wood:     { c0: [.34, .2, .1], c1: [.16, .1, .05], c2: [.46, .43, .38], m: [0, 0], r: [.75, .95], cov: .5, bloom: .62, grain: 1 },
   brass:    { c0: [.72, .55, .24], c1: [.3, .23, .1], c2: [.3, .55, .45], m: [.9, .4], r: [.28, .7], cov: .6, bloom: .6 },
   hull:     { c0: [.72, .75, .78], c1: [.38, .4, .42], c2: [.9, .94, 1], m: [.7, .3], r: [.35, .8], cov: .62, bloom: .45, frost: 1 },
+  vine:     { c0: [.13, .25, .09], c1: [.24, .34, .12], c2: [.48, .47, .43], m: [0, 0], r: [.9, 1], cov: .5, bloom: .74, streak: .3, moss: .6 },
+  burnt:    { c0: [.74, .73, .69], c1: [.08, .075, .07], c2: [.3, .26, .2], m: [.25, .1], r: [.6, 1], cov: .52, bloom: .62, streak: .5 },
+  drum:     { c0: [.8, .6, .08], c1: [.33, .16, .06], c2: [.2, .18, .15], m: [.4, .2], r: [.5, .9], cov: .55, bloom: .76 },
   red:      { c0: [.62, .12, .1], c1: [.3, .1, .07], c2: [.4, .38, .34], m: [.2, .1], r: [.55, .9], cov: .62, bloom: .7 },
 };
+let GRAD = null;   // a soft round falloff, white in the middle, for soot, slicks and haze
+function grad() { if (GRAD) return GRAD; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, '#fff'); g.addColorStop(.45, '#ddd'); g.addColorStop(.8, '#555'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return (GRAD = new THREE.CanvasTexture(c)); }
 const MATS = {};
 export function pileMat(name) {
   if (MATS[name]) return MATS[name];
@@ -179,6 +207,12 @@ export function pileMat(name) {
   if (name === 'glass') m = new THREE.MeshStandardMaterial({ color: '#9fc4c0', roughness: .15, metalness: .1, transparent: true, opacity: .45, side: THREE.DoubleSide });
   else if (name === 'water') m = new THREE.MeshStandardMaterial({ color: '#3d5f62', roughness: .08, metalness: .3 });
   else if (name === 'ceramic') m = new THREE.MeshStandardMaterial({ color: '#d8d0bc', roughness: .25 });
+  else if (name === 'void') m = new THREE.MeshStandardMaterial({ color: '#0a0908', roughness: 1 });
+  else if (name === 'soot') m = new THREE.MeshStandardMaterial({ color: '#050505', roughness: 1, transparent: true, opacity: .85, alphaMap: grad(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  else if (name === 'toxic') m = new THREE.MeshStandardMaterial({ color: '#8cff3a', emissive: new THREE.Color('#46e81a'), emissiveIntensity: .9, roughness: .1, transparent: true, opacity: .85 });
+  else if (name === 'slick') m = new THREE.MeshStandardMaterial({ color: '#4f8a22', emissive: new THREE.Color('#2a7a10'), emissiveIntensity: .5, roughness: .03, metalness: .5, transparent: true, opacity: .85, alphaMap: grad(), depthWrite: false });
+  else if (name === 'fume') m = new THREE.MeshStandardMaterial({ color: '#a6ff70', emissive: new THREE.Color('#5aff3a'), emissiveIntensity: .35, roughness: 1, transparent: true, opacity: .09, depthWrite: false });
+  else if (name === 'stain') m = new THREE.MeshStandardMaterial({ color: '#3d4a14', roughness: .6, transparent: true, opacity: .8, alphaMap: grad(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
   else if (name === 'axle') m = new THREE.MeshStandardMaterial({ color: '#3a3330', roughness: .5, metalness: .8 });
   else if (name.startsWith('glow')) { const c = name.split(':')[1] || '#8fe6ff'; m = new THREE.MeshStandardMaterial({ color: c, emissive: new THREE.Color(c), emissiveIntensity: 1.2, roughness: .3 }); }
   else { const K = KIND[name]; m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .7, metalness: .5 });
@@ -293,9 +327,9 @@ export function buildPile(P, grp, solids, groundAt) {
     } else if (p.t === 'box') {
       const me = put(boxGeo(p), p.mat, p.x, 0, p.z, -p.ang);
       if (p.step) { if (p.post) post(p, p.x, p.z, p.bot); continue; }
-      if (p.med) { const c = Math.cos(p.ang), s = Math.sin(p.ang);   // a red band under the roof line and a row of windows on every face
+      if (p.med && p.top1 == null) { const c = Math.cos(p.ang), s = Math.sin(p.ang);   // a red band under the roof line and a row of windows on every face
         put(new THREE.BoxGeometry(p.w + .06, .45, p.d + .06), 'red', p.x, p.top - .55, p.z, -p.ang);
-        for (let y = p.top - 2.1; y > .8; y -= 3) put(new THREE.BoxGeometry(p.w + .04, .7, p.d + .04), 'glow:#a8e8c0', p.x, y, p.z, -p.ang).material.emissiveIntensity = .35; }
+        for (let y = p.top - 2.1; y > .8; y -= 3) put(new THREE.BoxGeometry(p.w + .04, .7, p.d + .04), p.dark || p.mat === 'burnt' ? 'void' : 'glow:#a8e8c0', p.x, y, p.z, -p.ang); }
       if (p.truss) { const c = Math.cos(p.ang), s = Math.sin(p.ang), n2 = [-s, c];   // the lattice under the gangway deck
         for (const sv of [-1, 1]) for (const yv of [.25, 1.6]) { const off = (q) => [p.x + c * q * p.w / 2 + n2[0] * sv * p.d * .42, 0, p.z + s * q * p.w / 2 + n2[1] * sv * p.d * .42];
           const a = off(-1), b = off(1); a[1] = p.top - yv; b[1] = p.top1 - yv; cyl(a, b, .13, 'paint'); }
@@ -350,7 +384,103 @@ export function buildPile(P, grp, solids, groundAt) {
     else if (d.k === 'pod') { const me = put(new THREE.CapsuleGeometry(d.rc, d.len, 10, 40).rotateZ(Math.PI / 2), d.mat, d.x, d.y, d.z); me.rotation.set(0, d.ang, d.tilt, 'YXZ');
       for (let u = -d.len / 2 + 2; u <= d.len / 2 - 2; u += 3.2) { const r = put(new THREE.TorusGeometry(d.rc + .03, .1, 4, 40).rotateY(Math.PI / 2), 'iron', u, 0, 0); grp.remove(r); me.add(r);
         const w = put(new THREE.BoxGeometry(1.4, .9, .2), 'glow:#8fe6ff', u + 1.6, d.rc * .45, d.rc * .87); grp.remove(w); me.add(w); w.rotation.x = .5; } }
+    else if (d.k === 'breach') {   // a hole blown out of a wall: dark inside, plates peeled outward, soot around it
+      const nx = Math.cos(d.ang), nz = Math.sin(d.ang), ry = Math.PI / 2 - d.ang, tx = -nz, tz = nx, R = rng(d.x * 7 + d.z * 13);
+      put(new THREE.BoxGeometry(d.w, d.h, .8), 'void', d.x - nx * .3, d.y, d.z - nz * .3, ry);
+      put(new THREE.PlaneGeometry(d.w * 2, d.h * 2), 'soot', d.x + nx * .03, d.y + d.h * .2, d.z + nz * .03, ry);
+      for (let k = 0; k < 9; k++) { const e = k / 9 * TAU + R() * .3, ce = Math.cos(e), se = Math.sin(e), u = ce * d.w * .5, v = se * d.h * .5, L = d.h * (.3 + R() * .3);
+        const pl = new THREE.Mesh(new THREE.BoxGeometry(d.w * (.25 + R() * .2), L, .09).translate(0, L / 2, 0), M('burnt')); pl.castShadow = true;
+        const piv = new THREE.Group(); piv.position.set(d.x + tx * u, d.y + v, d.z + tz * u); piv.rotation.y = ry; grp.add(piv); piv.add(pl);
+        pl.rotation.set(0, 0, e - Math.PI / 2, 'ZXY'); pl.rotateX(.5 + R() * .7); } }
+    else if (d.k === 'drip') { const ry = Math.PI / 2 - d.ang, nx = Math.cos(d.ang), nz = Math.sin(d.ang), tx = -nz, tz = nx;
+      for (const [o, w] of [[0, d.w * .5], [-d.w * .35, d.w * .22], [d.w * .4, d.w * .16]]) { const y1 = d.y1 - Math.abs(o) * .8, h = y1 - d.y0;
+        put(new THREE.PlaneGeometry(w, h), 'toxic', d.x + tx * o + nx * .06, d.y0 + h / 2, d.z + tz * o + nz * .06, ry);
+        put(new THREE.PlaneGeometry(w * 2.4, h), 'stain', d.x + tx * o + nx * .04, d.y0 + h / 2, d.z + tz * o + nz * .04, ry); } }
+    else if (d.k === 'pool') { put(blobGeo(d.r * 1.5, d.x * 3 + d.z), 'stain', d.x, d.y + .01, d.z); put(blobGeo(d.r, d.x + d.z * 5), 'toxic', d.x, d.y + .04, d.z); }
+    else if (d.k === 'slick') { put(blobGeo(d.r, d.x * 2 + d.z), 'slick', d.x, d.y, d.z); put(blobGeo(d.r * .45, d.x + d.z * 3), 'slick', d.x + d.r * .1, d.y + .02, d.z - d.r * .08); }
+    else if (d.k === 'fume') { const R = rng(d.x + d.z * 9), fm = new THREE.SpriteMaterial({ alphaMap: grad(), color: '#b8ff7a', transparent: true, opacity: .16, depthWrite: false, fog: true });
+      for (let k = 0; k < 6; k++) { const sp = new THREE.Sprite(fm), sc = d.r * (1.6 + R() * 1.4); sp.position.set(d.x + (R() - .5) * d.r * 1.4, d.y + k * d.r * .45, d.z + (R() - .5) * d.r * 1.4); sp.scale.set(sc, sc * .7, 1); grp.add(sp); } }
+    else if (d.k === 'drum') { const g = new THREE.CylinderGeometry(d.r, d.r, d.h, 18);
+      const me = put(g, 'drum', d.x, d.y + (d.tip ? d.r : d.h / 2), d.z, d.ang);
+      for (const v of [-.32, 0, .32]) { const b = put(new THREE.TorusGeometry(d.r + .01, .025, 4, 18).rotateX(Math.PI / 2), 'iron', 0, v * d.h, 0); grp.remove(b); me.add(b); }
+      const lid = put(new THREE.CylinderGeometry(d.r * .7, d.r * .7, .02, 14), 'void', 0, d.h / 2 + .01, 0); grp.remove(lid); me.add(lid);
+      if (d.tip) { me.rotation.set(0, d.ang, Math.PI / 2, 'YXZ'); put(blobGeo(d.h * 1.6, d.x * 5 + d.z), 'toxic', d.x + Math.cos(-d.ang) * d.h * 1.3, Math.max(d.y, .1) + .03, d.z + Math.sin(-d.ang) * d.h * 1.3); } }
   }
+  if (P.overgrow) overgrow(P, grp);
+}
+
+// a seeded random stream
+function rng(seed) { let a = (Math.floor(Math.abs(seed) * 1000) ^ 0x9e3779b9) >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// a flat irregular puddle shape lying on y = 0
+function blobGeo(r, seed) { const R = rng(seed), ph = [R() * TAU, R() * TAU, R() * TAU], sh = new THREE.Shape(), n = 40;
+  for (let i = 0; i < n; i++) { const a = i / n * TAU, rr = r * (1 + .22 * Math.sin(a * 2 + ph[0]) + .14 * Math.sin(a * 3 + ph[1]) + .08 * Math.sin(a * 5 + ph[2])); i ? sh.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : sh.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  const g = new THREE.ShapeGeometry(sh), p = g.attributes.position, uv = g.attributes.uv, k = 1.45 * r;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / k / 2 + .5, p.getY(i) / k / 2 + .5);
+  return g.rotateX(-Math.PI / 2); }
+
+// ———————————————————————————— overgrowth ————————————————————————————
+// leaf clumps as instanced, faceted lumps in a spread of greens: walls, roofs, hanging curtains, climbing roots, a few trees
+const GREENS = [[.1, .21, .07], [.14, .28, .08], [.2, .35, .1], [.27, .4, .12], [.17, .3, .11], [.33, .42, .14], [.12, .24, .1], [.3, .3, .12]];
+export function leafCloud(detail = 1) {
+  const geo = new THREE.IcosahedronGeometry(1, detail), pa = geo.attributes.position, R0 = rng(3);
+  for (let i = 0; i < pa.count; i++) { const k = .78 + R0() * .4; pa.setXYZ(i, pa.getX(i) * k, pa.getY(i) * k, pa.getZ(i) * k); }
+  geo.computeVertexNormals();
+  const items = [], R = rng(detail * 17 + 5);
+  return { R,
+    add(x, y, z, s, sy = .75, tint = 1) { items.push([x, y, z, s, sy, R() * TAU, tint]); },
+    build(grp) { if (!items.length) return null;
+      const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .95, flatShading: true });
+      const me = new THREE.InstancedMesh(geo, m, items.length), o = new THREE.Object3D(), c = new THREE.Color();
+      items.forEach(([x, y, z, s, sy, ry, tint], i) => { o.position.set(x, y, z); o.rotation.set(R() * .5, ry, R() * .5); o.scale.set(s, s * sy, s * (.8 + R() * .4)); o.updateMatrix(); me.setMatrixAt(i, o.matrix);
+        const g = GREENS[Math.floor(R() * GREENS.length)], j = .8 + R() * .4; c.setRGB(g[0] * j * tint, g[1] * j * tint, g[2] * j * tint); me.setColorAt(i, c); });
+      me.castShadow = me.receiveShadow = true; grp.add(me); return me; } };
+}
+function overgrow(P, grp) {
+  const big = leafCloud(1), small = leafCloud(0), R = big.R, S = P.S;
+  const above = (x, z, y) => pileAt(P, x, z).h > y + .2;
+  const roots = new THREE.MeshStandardMaterial({ color: '#3a3a1e', roughness: 1 });
+  for (const p of P.list) {
+    if (p.t !== 'disc' || p.step) continue;
+    const lo = Math.max(p.bot, -.4), pad = !p.silo;
+    // the wall: clumps all over it, thinning a little toward the waterline
+    const nW = Math.round(2 * Math.PI * p.r * (p.top - lo) / (pad ? 1.3 : 1.1));
+    for (let k = 0; k < nW; k++) { const a = R() * TAU, y = lo + Math.sqrt(R()) * (p.top - lo), x = p.x + Math.cos(a) * (p.r + .1), z = p.z + Math.sin(a) * (p.r + .1);
+      if (!pad && above(x, z, y)) continue; if (y < .6 && R() < .5) continue; big.add(x, y, z, .55 + R() * .75, .9); }
+    // curtains hanging off the rim
+    const nC = Math.round(2 * Math.PI * p.r / .9);
+    for (let k = 0; k < nC; k++) { const a = k / nC * TAU + R() * .1, Lh = (p.top - lo) * (.25 + R() * .75); let ph = R() * TAU;
+      for (let y = p.top; y > p.top - Lh; y -= .32) { const w = .25 + .2 * Math.sin(y * 1.3 + ph), r = p.r + w, aa = a + Math.sin(y * .7 + ph) * .02;
+        small.add(p.x + Math.cos(aa) * r, y, p.z + Math.sin(aa) * r, .22 + R() * .2, 1.2, .9); } }
+    // the roof: a thick mat, bushes, a few trees
+    const nT = Math.round(Math.PI * p.r * p.r / (pad ? 2.4 : 1.4));
+    for (let k = 0; k < nT; k++) { const rr = p.r * Math.sqrt(R()), a = R() * TAU, x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr;
+      if (above(x, z, p.top)) continue; if (p === P.top && Math.hypot(x - p.x, z - p.z) < 5) continue;
+      const s = pad ? .7 + R() * 1.3 : .5 + R() * .8; big.add(x, p.top + s * .25, z, s, .6);
+      if (pad && R() < .25) big.add(x + (R() - .5), p.top + s * .9, z + (R() - .5), s * .7, .8); }
+    // climbing roots wound around the wall
+    for (let k = 0; k < (pad ? 9 : 3); k++) { const pts = [], a0 = R() * TAU, turns = (R() - .5) * 1.4, ph = R() * TAU;
+      for (let u = 0; u <= 1; u += .04) { const a = a0 + turns * u + Math.sin(u * 9 + ph) * .04, y = lo - .2 + (p.top + .1 - lo) * u; pts.push(new THREE.Vector3(p.x + Math.cos(a) * (p.r + .12), y, p.z + Math.sin(a) * (p.r + .12))); }
+      const me = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, .12 + R() * .14, 6), roots); me.castShadow = true; grp.add(me); }
+  }
+  // trees on the pad and the low roofs
+  const bark = new THREE.MeshStandardMaterial({ color: '#4a3a26', roughness: 1 });
+  for (let k = 0; k < 40; k++) { const p = P.list[0], rr = p.r * (.45 + .5 * Math.sqrt(R())), a = R() * TAU, x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+    if (above(x, z, p.top)) continue; const H = 4 + R() * 6, lean = (R() - .5) * .3;
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(.18, .35, H, 7), bark); t.position.set(x, p.top + H / 2, z); t.rotation.z = lean; t.castShadow = true; grp.add(t);
+    for (let j = 0; j < 6; j++) big.add(x - Math.sin(lean) * H + (R() - .5) * 2.4, p.top + H * .85 + (R() - .3) * 1.6, z + (R() - .5) * 2.4, 1.1 + R() * 1.1, .8); }
+  // the glass dome: a third of it grown over
+  for (const d of P.deco) if (d.k === 'dome') for (let k = 0; k < 260; k++) { const a = R() * TAU, e = R() * Math.PI / 2; if (Math.sin(a * 2) + Math.cos(e * 3) < .3) continue;
+    big.add(d.x + Math.cos(a) * Math.cos(e) * d.r, d.y + Math.sin(e) * d.r, d.z + Math.sin(a) * Math.cos(e) * d.r, .4 + R() * .5, .7); }
+  // the fallen silo in the water, wrapped too
+  for (const d of P.deco) if (d.k === 'fallen') { const m4 = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, d.ang, d.tilt, 'YXZ')), v = new THREE.Vector3();
+    for (let k = 0; k < 420; k++) { const u = (R() - .5) * d.len, a = R() * TAU; v.set(u, Math.cos(a) * (d.r + .1), Math.sin(a) * (d.r + .1)).applyMatrix4(m4); if (d.y + v.y < -.3) continue; big.add(d.x + v.x, d.y + v.y, d.z + v.z, .5 + R() * .7, .8); } }
+  // flowers in the mat
+  const fl = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.13, 0), new THREE.MeshStandardMaterial({ color: '#fff', roughness: .7 }), 500), o = new THREE.Object3D(), c = new THREE.Color(); let n = 0;
+  const FC = ['#f2efe2', '#f6d34a', '#e98fb0', '#c87de0', '#ff8a5a'];
+  for (let k = 0; k < 4000 && n < 500; k++) { const p = P.list[Math.floor(R() * 5)]; if (!p || p.step) continue; const rr = p.r * Math.sqrt(R()), a = R() * TAU, x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr;
+    if (above(x, z, p.top)) continue; o.position.set(x, p.top + .55 + R() * .4, z); o.updateMatrix(); fl.setMatrixAt(n, o.matrix); fl.setColorAt(n, c.set(FC[n % FC.length])); n++; }
+  fl.count = n; grp.add(fl);
+  big.build(grp); small.build(grp);
 }
 
 // ———————————————————————————— towers ————————————————————————————
@@ -371,10 +501,14 @@ export function buildTower(kind, grp, x, y0, z, solids) {
     put(new THREE.SphereGeometry(2.2, 24, 14), 'paint', 0, Ht + 4.6, 0); cyl([0, Ht + 6.6, 0], [0, Ht + 13, 0], .08, 'iron'); put(new THREE.SphereGeometry(.25, 8, 6), 'glow:#ff5a3a', 0, Ht + 13.2, 0);
     for (const [a, h] of [[.3, 18], [2.4, 24], [4.4, 12]]) put(new THREE.CylinderGeometry(1.1, 1.1, .5, 16).rotateZ(Math.PI / 2), 'paint', Math.cos(a) * w(h / Ht), h, Math.sin(a) * w(h / Ht), -a);   // microwave horns
     vane.position.set(x, y0 + Ht + 12, z); foot = 3.6;
-  } else if (kind === 1) { // a tapered concrete tower wrapped in a hanging garden, a greenhouse lantern, a seed for a finial
-    const Ht = 24; put(new THREE.CylinderGeometry(2.2, 3.4, Ht, 32), 'concrete', 0, Ht / 2, 0);
-    const leaf = new THREE.MeshStandardMaterial({ color: '#3f7a3a', roughness: 1 }), leaf2 = new THREE.MeshStandardMaterial({ color: '#5a9244', roughness: 1 });
-    for (let k = 0; k < 70; k++) { const u = k / 70, a = u * TAU * 3.2, r = 3.4 - u * 1.2 + .3, y = u * Ht; const b = put(new THREE.IcosahedronGeometry(.75 + (k % 3) * .25, 1), k % 2 ? leaf : leaf2, Math.cos(a) * r, y, Math.sin(a) * r); b.scale.set(1, .8, 1); }
+  } else if (kind === 1) { // a tapered concrete tower lost under ivy, a greenhouse lantern, a seed for a finial
+    const Ht = 24; put(new THREE.CylinderGeometry(2.2, 3.4, Ht, 32), 'vine', 0, Ht / 2, 0);
+    const lc = leafCloud(1), lc0 = leafCloud(0), R = lc.R, rad = y => 3.4 - y / Ht * 1.2;
+    for (let k = 0; k < 520; k++) { const a = R() * TAU, y = Math.pow(R(), .8) * (Ht + .4), r = rad(y) + .1; lc.add(x + Math.cos(a) * r, y0 + y, z + Math.sin(a) * r, .5 + R() * .6, .9); }
+    for (let k = 0; k < 40; k++) { const a = k / 40 * TAU, L = 3 + R() * 9, ph = R() * TAU;   // strands hanging from under the lantern deck
+      for (let y = Ht; y > Ht - L; y -= .3) { const r = 3.1 + .15 * Math.sin(y + ph); lc0.add(x + Math.cos(a) * r, y0 + y, z + Math.sin(a) * r, .2 + R() * .16, 1.2, .9); } }
+    for (let k = 0; k < 60; k++) { const a = R() * TAU, r = 1 + R() * 1.8; lc.add(x + Math.cos(a) * 2.9, y0 + Ht + .6 + R() * 2.2, z + Math.sin(a) * 2.9, .25 + R() * .3, .9); }   // creeping up the glass
+    lc.build(grp); lc0.build(grp);
     for (let y = 2; y < Ht; y += 4) put(new THREE.TorusGeometry(3.4 - y / Ht * 1.2 + .05, .1, 4, 40).rotateX(Math.PI / 2), 'iron', 0, y, 0);
     put(new THREE.CylinderGeometry(3, 3, .5, 8), 'iron', 0, Ht + .25, 0); glass(2.6, 3.2, Ht + 2.1, 8); ly = Ht + 2.1;
     put(new THREE.ConeGeometry(2.9, 2.4, 8, 1, true), 'glass', 0, Ht + 4.9, 0); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; cyl([Math.cos(a) * 2.6, Ht + 3.7, Math.sin(a) * 2.6], [0, Ht + 6.1, 0], .06, 'iron', 4); }
