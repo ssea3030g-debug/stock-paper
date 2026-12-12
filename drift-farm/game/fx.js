@@ -60,7 +60,7 @@ export function sea(size = 600, o = {}) {
           dS = min(dS, length(d) - I.z * (1. + .12 * sin(3. * an + ph.x) + .08 * sin(5. * an + ph.y) + .05 * sin(9. * an + ph.z))); }
         float A = sw * ${SWA.toFixed(2)} * (.3 + .7 * smoothstep(-2., 18., dS)); float dc = length(w.xz - (modelMatrix * vec4(0.,0.,0.,1.)).xz); vec3 D = vec3(0.); vec2 X = w.xz;
         ${W_.map(w => `{ float lod = 1. - smoothstep(${(6.2832 / w.k * 5).toFixed(1)}, ${(6.2832 / w.k * 10).toFixed(1)}, dc); float ph = ${w.k.toFixed(5)} * dot(vec2(${w.dx.toFixed(5)}, ${w.dz.toFixed(5)}), X) - ${w.w.toFixed(5)} * t + ${w.f.toFixed(3)}; float a = A * ${w.s.toFixed(3)} * lod; D.y += a * sin(ph); D.xz += ${(SWQ / (w.k * WSUM * SWA * 1.6)).toFixed(4)} * a * ${w.k.toFixed(5)} * vec2(${w.dx.toFixed(5)}, ${w.dz.toFixed(5)}) * cos(ph); }`).join('\n        ')}
-        w.xyz += D; vW = w.xyz; vec4 mv = viewMatrix * w; vFog = -mv.z; gl_Position = projectionMatrix * mv; }`,
+        D.xz *= min(1., 1.6 / max(sw, .01)); w.xyz += D; vW = w.xyz; vec4 mv = viewMatrix * w; vFog = -mv.z; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `
       varying vec3 vW; varying float vFog; uniform float t, ppm, nL, fogDensity, calm, bright, ra, spd, rk, sw; uniform vec3 ldir; uniform vec3 deep, shallow, crest, camPos, fogColor, rp, foamCol; uniform vec2 rh, vd; uniform vec4 fl[6]; uniform vec4 isl[4]; uniform vec4 isp[4]; uniform vec3 lp[${N}]; uniform vec3 lc[${N}];
       float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }   // sin-free hash: phone GPUs lose precision in sin() of big numbers and the noise breaks into squares
@@ -149,13 +149,24 @@ export function sea(size = 600, o = {}) {
           qc *= 1. + (floor(hN * 2. + .5) / 2.) * .14 * sk;                               // troughs a shade deeper, crests lifted
           vec3 V = normalize(camPos - vW); float fr = pow(1. - max(dot(nw, V), 0.), 5.);
           qc = mix(qc, R3, step(.5, fr) * .25 * sk * (1. - far));                                    // grazing faces catch the sky
-          // whitecaps: crests that sharpen (high + steep) break into broken pixel foam; a thin lace trails down the back
-          float th = .7 - .12 * sw, br = n(P * vec2(2.4, 5.) + vec2(t * .35, -t * .2) + 19.) * .65 + n(P * 9. - t * .6) * .35;
-          float cap = step(th, hN - (1. - br) * .18) * step(.14, jac / (A + 1e-4)) * step(.02, dd);
-          float lace = step(abs(hN - (th - .14)), .025) * step(.66, br) * step(.12, jac / (A + 1e-4)) * step(.02, dd);
-          float fd = 1. - smoothstep(60., 200., dist);
-          qc = mix(qc, mix(R4, foamCol, .5), cap * .8 * fd);
-          qc = mix(qc, mix(R3, foamCol, .3), lace * .55 * fd * min(1., sw * 1.5));
+          // whitecaps: foam breaks on the steep front of the highest crests as a frayed, pixel-broken patch (never a solid sheet),
+          // thins out over the crest and leaves faint streaks trailing behind along the direction the waves travel
+          float th = max(.5, .7 - .12 * sw), jn = jac / (A + 1e-4), fd = 1. - smoothstep(60., 200., dist);
+          vec2 d0 = vec2(.969, .247), d1 = vec2(-d0.y, d0.x);
+          float front = smoothstep(-.02, .12, dot(nw.xz, d0) / (A * .4 + .02) * .3);             // forward-leaning face of the wave
+          float crestK = smoothstep(th, th + .22, hN) * smoothstep(.1, .22, jn);
+          vec2 Pf = P + d0 * t * 1.1;                                                              // foam rides forward with the crest
+          float fn = n(Pf * 4.5) * .55 + n(Pf * 11. + 7.) * .3 + n(Pf * 23. - 3.) * .15;           // clumpy foam texture
+          float dens = crestK * (.45 + .55 * front) * .82;
+          float core = step(1. - dens, fn) * step(.2, dens) * step(.02, dd);
+          float edge = step(1. - dens * 1.25, fn) * step(.16, dens) * (1. - core) * step(.02, dd);                   // frayed rim around each clump
+          vec2 Ps = vec2(dot(P, d1), dot(P, d0));
+          float st = n(Ps * vec2(1.6, .22) + vec2(0., -t * .25)) * .7 + n(Ps * vec2(5., .8) + 31.) * .3; // streaks stretched along the travel direction
+          float trail = step(.74, st) * smoothstep(th - .35, th - .05, hN) * (1. - smoothstep(th + .05, th + .2, hN)) * step(.12, jn) * min(1., sw * .8) * step(.02, dd);
+          float fl = clamp(.75 + sl * .25, .45, 1.);                                               // foam in the wave's shade is dimmer
+          qc = mix(qc, mix(R3, foamCol, .3) * fl, trail * .45 * fd);
+          qc = mix(qc, mix(R4, foamCol, .4) * fl, edge * .6 * fd);
+          qc = mix(qc, mix(R4, foamCol, .8) * fl, core * .92 * fd);
         }
         float aw = length(add * bright); vec3 ah = aw > 0. ? add * bright / aw : vec3(0.);
         float aq = floor(aw * 3. + .35) / 3. * .75;
@@ -173,7 +184,7 @@ export function sea(size = 600, o = {}) {
   // height of the swell at a world point (same formula as the shader, inverted for the sideways Gerstner shift)
   const shoreK = (x, z) => { let dS = 99; u.isl.value.forEach((I, j) => { if (I.z <= 0) return; const dx = x - I.x, dz = z - I.y, an = Math.atan2(dz, dx), ph = u.isp.value[j];
     dS = Math.min(dS, Math.hypot(dx, dz) - I.z * (1 + .12 * Math.sin(3 * an + ph.x) + .08 * Math.sin(5 * an + ph.y) + .05 * Math.sin(9 * an + ph.z))); }); const k = Math.min(1, Math.max(0, (dS + 2) / 20)); return .3 + .7 * k * k * (3 - 2 * k); };
-  function disp(x, z, t, A) { let dx = 0, dy = 0, dz = 0; for (const w of W_) { const ph = w.k * (w.dx * x + w.dz * z) - w.w * t + w.f, a = A * w.s, q = SWQ / (w.k * WSUM * SWA * 1.6); dy += a * Math.sin(ph); const c = q * a * w.k * Math.cos(ph); dx += c * w.dx; dz += c * w.dz; } return [dx, dy, dz]; }
+  function disp(x, z, t, A) { let dx = 0, dy = 0, dz = 0; for (const w of W_) { const ph = w.k * (w.dx * x + w.dz * z) - w.w * t + w.f, a = A * w.s, q = SWQ / (w.k * WSUM * SWA * 1.6); dy += a * Math.sin(ph); const c = q * a * w.k * Math.cos(ph); dx += c * w.dx; dz += c * w.dz; } const fk = Math.min(1, 1.6 * SWA / Math.max(A, 1e-3)); return [dx * fk, dy, dz * fk]; }
   function heightAt(x, z, t) { const A = u.sw.value * SWA * shoreK(x, z); if (A <= 0) return 0; let x0 = x, z0 = z, d; for (let i = 0; i < 3; i++) { d = disp(x0, z0, t, A); x0 = x - d[0]; z0 = z - d[2]; } return d[1]; }
   return { mesh, u, heightAt, setLights(arr) { arr.slice(0, N).forEach((L, i) => { u.lp.value[i].copy(L.p); u.lc.value[i].set(L.c.r * L.i, L.c.g * L.i, L.c.b * L.i); }); u.nL.value = Math.min(N, arr.length); } };
 }
