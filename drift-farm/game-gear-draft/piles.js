@@ -480,6 +480,26 @@ function overgrow(P, grp) {
   for (let k = 0; k < 4000 && n < 500; k++) { const p = P.list[Math.floor(R() * 5)]; if (!p || p.step) continue; const rr = p.r * Math.sqrt(R()), a = R() * TAU, x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr;
     if (above(x, z, p.top)) continue; o.position.set(x, p.top + .55 + R() * .4, z); o.updateMatrix(); fl.setMatrixAt(n, o.matrix); fl.setColorAt(n, c.set(FC[n % FC.length])); n++; }
   fl.count = n; grp.add(fl);
+  // the sea around it: lily pads, floating mats of vine, reed beds, all thinning out toward open water
+  const r0 = P.list[0].r, r1 = r0 + 46, o2 = new THREE.Object3D(), c2 = new THREE.Color();
+  const padGeo = new THREE.CircleGeometry(1, 14, .3, TAU - .6).rotateX(-Math.PI / 2);
+  const lily = new THREE.InstancedMesh(padGeo, new THREE.MeshStandardMaterial({ color: '#fff', roughness: .45, side: THREE.DoubleSide }), 9000); let nl = 0;
+  const reedGeo = new THREE.ConeGeometry(.07, 1, 4).translate(0, .5, 0);
+  const reed = new THREE.InstancedMesh(reedGeo, new THREE.MeshStandardMaterial({ color: '#fff', roughness: .9 }), 4000); let nr = 0;
+  const bloom = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.22, 0), new THREE.MeshStandardMaterial({ color: '#fff', roughness: .6 }), 700); let nb = 0;
+  const near = (r) => Math.pow(1 - (r - r0) / (r1 - r0), 1.3);
+  for (let k = 0; k < 40000 && nl < 9000; k++) { const r = r0 - 1 + R() * (r1 - r0), a = R() * TAU; if (R() > near(r) + .03) continue;
+    const x = Math.cos(a) * r + (R() - .5) * 3, z = Math.sin(a) * r + (R() - .5) * 3, s = .35 + R() * R() * 1.3;
+    o2.position.set(x, .18 + R() * .04, z); o2.rotation.set((R() - .5) * .08, R() * TAU, (R() - .5) * .08); o2.scale.set(s, 1, s); o2.updateMatrix(); lily.setMatrixAt(nl, o2.matrix);
+    const g = GREENS[Math.floor(R() * 6)], j = .9 + R() * .5; lily.setColorAt(nl, c2.setRGB(g[0] * j, g[1] * j * 1.05, g[2] * j)); nl++;
+    if (nb < 700 && R() < .07) { o2.position.y = .32; o2.scale.set(1, .7, 1); o2.updateMatrix(); bloom.setMatrixAt(nb, o2.matrix); bloom.setColorAt(nb, c2.set(['#f6f2ea', '#f3b8cc', '#e88aa8', '#fff3c4'][nb % 4])); nb++; } }
+  for (let k = 0; k < 2600; k++) { const r = r0 - 1 + R() * (r1 - r0), a = R() * TAU; if (R() > near(r) * .9) continue;   // floating vine mats
+    small.add(Math.cos(a) * r, .2, Math.sin(a) * r, .5 + R() * .9, .3, 1); if (R() < .4) big.add(Math.cos(a) * r + R() - .5, .25, Math.sin(a) * r + R() - .5, .6 + R() * .6, .35); }
+  for (let b = 0; b < 70; b++) { const a = R() * TAU, r = r0 + 1 + R() * R() * 22, cx = Math.cos(a) * r, cz = Math.sin(a) * r;   // reed beds
+    for (let k = 0; k < 50 && nr < 4000; k++) { const x = cx + (R() - .5) * 5, z = cz + (R() - .5) * 5, h = 1.2 + R() * 2.4;
+      o2.position.set(x, -.2, z); o2.rotation.set((R() - .5) * .3, R() * TAU, (R() - .5) * .3); o2.scale.set(1 + R(), h, 1 + R()); o2.updateMatrix(); reed.setMatrixAt(nr, o2.matrix);
+      const t = R(); reed.setColorAt(nr, c2.setRGB(.22 + t * .25, .36 + t * .12, .1 + t * .04)); nr++; } }
+  lily.count = nl; reed.count = nr; bloom.count = nb; lily.receiveShadow = true; reed.castShadow = true; grp.add(lily, reed, bloom);
   big.build(grp); small.build(grp);
 }
 
