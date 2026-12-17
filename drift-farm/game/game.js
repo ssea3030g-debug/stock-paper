@@ -11,6 +11,8 @@ import { createSites, siteIcon } from './sites.js';
 import { createShip, ITEMS as SHIP_ITEMS, HULLS } from './ship.js';
 { const sv = loadSave(new URLSearchParams(location.search).get('seed')); initWorld(sv.seed, sv.lit); save(); }   // the fixed sea of this world
 import { createIntro } from './intro.js';
+import { createProg } from './prog.js';
+import { createPirates } from './pirates.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -137,6 +139,7 @@ function buildChunk(cx, cz) {
   const seed = ((cx + WRLD.ox) * 73856093) ^ ((cz + WRLD.oz) * 19349663);
   const I = isleAt(cx, cz);
   if (I) { const B = buildIsle(I); g.add(B.g); if (B.lh) { g.add(B.lh.bm); if (I.big) setLit(B.lh, WRLD.lit.has(I.big - 1)); } B.g.position.y = I.lift || 0; if (B.lh) B.lh.p.y = B.lh.p0y + (I.lift || 0); isl.push({ x: I.x, z: I.z, r: I.R, lh: B.lh, I, palms: B.palms, g: B.g }); sol.push(...B.solids);
+    B.palms.forEach((pl, k) => { if (!felled.has('p' + I.cx + ',' + I.cz + ',' + k)) return; pl.visible = false; const wx = I.x + pl.position.x, wz = I.z + pl.position.z, j = sol.findIndex(o => o.r === .35 && Math.abs(o.x - wx) < .01 && Math.abs(o.z - wz) < .01); if (j >= 0) sol.splice(j, 1); });
     B.gather.forEach((it, k) => { it.id = 'g' + cx + ',' + cz + ',' + k; it.alive = !picked.has(it.id); it.m.visible = it.alive; gl.push(it); }); }
   const n = 4 + Math.floor(h2(cx, cz, 21) * 4), start = cx === 0 && cz === 0;
   const near = [[5.5, -3], [-6, -8], [9, -12], [-3, -16]];
@@ -236,16 +239,16 @@ const YAW = { a: 0, v: 0, id: null, lx: 0, lt: 0 };
 const VIEW = { fp: false, zoom: 1, zt: 1, tp: 0, tpt: 0, pitch: 0, z0: 1, d0: 0 }, PTR = new Map();
 const pinchD = () => { const [p, q] = [...PTR.values()]; return Math.hypot(p.x - q.x, p.y - q.y) || 1; };
 const setZoom = z => { VIEW.zt = Math.max(VIEW.fp ? .6 : .45, Math.min(VIEW.fp ? 2.6 : 2.4, z)); };   // the target; the frame loop eases VIEW.zoom toward it
-const IC_ = {spring: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><g stroke="#ff9fbd" fill="#ffc4d6" stroke-width="1.2"><ellipse cx="12" cy="6.2" rx="3" ry="3.8"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(72 12 12)"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(144 12 12)"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(216 12 12)"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(288 12 12)"/></g><circle cx="12" cy="12" r="2.2" fill="#ffd870" stroke="#d89a30" stroke-width="1"/></svg>`,summer: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="12" cy="10" r="4" fill="#ffd870" stroke="#f0a030"/><g stroke="#ffcf6a"><path d="M12 2.5v2M12 15.5v2M4.5 10h2M17.5 10h2M6.7 4.7l1.4 1.4M15.9 13.9l1.4 1.4M17.3 4.7l-1.4 1.4M8.1 13.9l-1.4 1.4"/></g><path d="M3 20c2-2 4-2 6 0s4 2 6 0 4-2 6 0" stroke="#8ad0e8"/></svg>`,autumn: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 21V11" stroke="#a05a20"/><path d="M12 3c5 3 7 7 5.5 11-1.2 3-3.600 4-5.500 4s-4.300-1-5.500-4C5 10 7 6 12 3z" fill="#e8802e" stroke="#b8501a"/><path d="M12 8v6M12 11l-2.200-1.800M12 13l2.200-1.800" stroke="#ffd29a" stroke-width="1.2"/></svg>`,winter: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><g stroke="#cfeaff"><path d="M12 2.500v19M3.800 7.200l16.400 9.600M3.800 16.800l16.400-9.600"/><path d="M9.800 4.200L12 6.500l2.200-2.300M9.800 19.800L12 17.500l2.200 2.300M5 9.200l3.100.8-.6 3.200M19 14.800l-3.100-.8.600-3.200M5 14.800l3.100-.8-.6-3.200M19 9.200l-3.100.8.600 3.200" stroke-width="1.3"/></g></svg>`,morning: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 17h18" stroke="#c8b8f0"/><path d="M7 17a5 5 0 0 1 10 0" fill="#ffcf7a" stroke="#f0a040"/><g stroke="#ffd98a"><path d="M12 6.500v2M5 10l1.400 1.400M19 10l-1.400 1.400M2.500 14.500h2M19.500 14.500h2"/></g><path d="M7 21h10" stroke="#8ab0e8" stroke-width="1.4"/></svg>`,day: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="12" cy="12" r="4.800" fill="#ffe27a" stroke="#f0b030"/><g stroke="#ffd060"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900l2.100 2.100M17 17l2.100 2.100M19.100 4.900L17 7M7 17l-2.100 2.100"/></g></svg>`,evening: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 16h18" stroke="#e8a090"/><path d="M6.500 16a5.500 5.500 0 0 1 11 0z" fill="#ff9a50" stroke="#e8683a"/><g stroke="#ffb878"><path d="M12 5.500v2M4.800 9l1.500 1.300M19.200 9l-1.500 1.300"/></g><path d="M5 19.500h14M8 22h8" stroke="#a890e0" stroke-width="1.4"/></svg>`,night: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M19 14.500A8 8 0 1 1 9.500 4.200a6.500 6.500 0 0 0 9.500 10.300z" fill="#f4e6b0" stroke="#d8c070"/><path d="M18 3.500v3M16.500 5h3" stroke="#fff0c0" stroke-width="1.4"/></svg>`,dawn: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 17.500h18" stroke="#8a9ad8"/><path d="M16 14a4.500 4.500 0 1 1-5-7 3.800 3.800 0 0 0 5 7z" fill="#cfd8ff" stroke="#9aa8e0"/><path d="M5 11l.6 1.600L7.200 13 5.600 13.600 5 15.200l-.6-1.600L2.800 13l1.600-.4z" fill="#fff0c0" stroke="none"/><path d="M7 21h10" stroke="#e8a090" stroke-width="1.4"/></svg>`,soundon: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" fill="#f4ead8" stroke="#f4ead8"/><path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11" stroke="#ffcf7a"/></svg>`,soundoff: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" fill="#8a7aa8" stroke="#8a7aa8"/><path d="M16 9.500l5 5M21 9.500l-5 5" stroke="#ff8a7a"/></svg>`,q0: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M13 2L5 13h6l-1 9 8-11h-6z" fill="#cfe6f2" stroke="#8ab0d0" stroke-width="1.2"/></svg>`,q1: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect x="4" y="13" width="4" height="7" rx="1" fill="#ffcf7a" stroke="none"/><rect x="10" y="8.500" width="4" height="11.500" rx="1" fill="#ffcf7a" stroke="none"/><rect x="16" y="4" width="4" height="16" rx="1" fill="#6a5a8a" stroke="none"/></svg>`,q2: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect x="4" y="13" width="4" height="7" rx="1" fill="#ffcf7a" stroke="none"/><rect x="10" y="8.500" width="4" height="11.500" rx="1" fill="#ffcf7a" stroke="none"/><rect x="16" y="4" width="4" height="16" rx="1" fill="#ffcf7a" stroke="none"/><path d="M19 1.200v2.200M17.900 2.300h2.200" stroke="#fff0c0" stroke-width="1.2"/></svg>`,eye: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 12s3.800-6.500 10-6.500S22 12 22 12s-3.800 6.500-10 6.500S2 12 2 12z" stroke="#f4ead8"/><circle cx="12" cy="12" r="3.200" fill="#ffcf7a" stroke="#f0a040"/><circle cx="12" cy="12" r="1.200" fill="#2a1408" stroke="none"/></svg>`,person: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="12" cy="6" r="3" fill="#f4ead8" stroke="#f4ead8"/><path d="M6 21v-5a6 6 0 0 1 12 0v5" fill="#f4ead8" stroke="#f4ead8"/><path d="M3 4h3M3 4v3M21 4h-3M21 4v3" stroke="#ffcf7a" stroke-width="1.4"/></svg>`,pad: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 7h10a5 5 0 0 1 5 5l-1 5a2.500 2.500 0 0 1-4.300 1.200L15 16.500H9l-1.700 1.700A2.500 2.500 0 0 1 3 17l-1-5a5 5 0 0 1 5-5z" fill="#3a3060" stroke="#f4ead8"/><path d="M7.500 10v4M5.500 12h4" stroke="#f4ead8"/><circle cx="15.500" cy="10.500" r="1" fill="#ffcf7a" stroke="none"/><circle cx="18" cy="13" r="1" fill="#ff9a7a" stroke="none"/></svg>`};
-const QI = ['q0', 'q1', 'q2'], SI = { 봄: 'spring', 여름: 'summer', 가을: 'autumn', 겨울: 'winter' }, TI = { 아침: 'morning', 낮: 'day', 저녁: 'evening', 밤: 'night', 새벽: 'dawn' };
-function setIc(id, ic, name) { const b = $(id); if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.innerHTML = IC_[ic] || ic; } b.title = name; b.setAttribute('aria-label', name); }
+const IC_ = {wxcloud: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="16.500" cy="7.500" r="3.200" fill="#ffe27a" stroke="#f0b030"/><path d="M7 18h10.5a3.500 3.500 0 0 0 .3-7 5 5 0 0 0-9.600-1.200A4 4 0 0 0 7 18z" fill="#f2f4fa" stroke="#a8b0c8"/></svg>`,wxover: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M9 13h9a3 3 0 0 0 .2-6 4.300 4.300 0 0 0-8.200-1A3.400 3.400 0 0 0 9 13z" fill="#9aa2b8" stroke="#6a7290"/><path d="M7 19h10.5a3.500 3.500 0 0 0 .3-7 5 5 0 0 0-9.600-1.200A4 4 0 0 0 7 19z" fill="#c8cedc" stroke="#7a849e"/></svg>`,wxrain: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 14h10.5a3.500 3.500 0 0 0 .3-7 5 5 0 0 0-9.600-1.200A4 4 0 0 0 7 14z" fill="#b8c0d4" stroke="#7a849e"/><g stroke="#7ab8ff"><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/></g></svg>`,wxsnow: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 14h10.5a3.500 3.500 0 0 0 .3-7 5 5 0 0 0-9.600-1.200A4 4 0 0 0 7 14z" fill="#e4e8f2" stroke="#9aa4bc"/><g fill="#ffffff" stroke="#b8c8e8" stroke-width="1"><circle cx="8" cy="18.500" r="1.200"/><circle cx="12.500" cy="20" r="1.200"/><circle cx="16.500" cy="18" r="1.200"/></g></svg>`,wxfog: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><g stroke="#c8d0e0"><path d="M4 8h13M7 12h13M4 16h12M9 20h9"/></g></svg>`,spring: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><g stroke="#ff9fbd" fill="#ffc4d6" stroke-width="1.2"><ellipse cx="12" cy="6.2" rx="3" ry="3.8"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(72 12 12)"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(144 12 12)"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(216 12 12)"/><ellipse cx="12" cy="6.2" rx="3" ry="3.8" transform="rotate(288 12 12)"/></g><circle cx="12" cy="12" r="2.2" fill="#ffd870" stroke="#d89a30" stroke-width="1"/></svg>`,summer: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="12" cy="10" r="4" fill="#ffd870" stroke="#f0a030"/><g stroke="#ffcf6a"><path d="M12 2.5v2M12 15.5v2M4.5 10h2M17.5 10h2M6.7 4.7l1.4 1.4M15.9 13.9l1.4 1.4M17.3 4.7l-1.4 1.4M8.1 13.9l-1.4 1.4"/></g><path d="M3 20c2-2 4-2 6 0s4 2 6 0 4-2 6 0" stroke="#8ad0e8"/></svg>`,autumn: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M12 21V11" stroke="#a05a20"/><path d="M12 3c5 3 7 7 5.5 11-1.2 3-3.600 4-5.500 4s-4.300-1-5.500-4C5 10 7 6 12 3z" fill="#e8802e" stroke="#b8501a"/><path d="M12 8v6M12 11l-2.200-1.800M12 13l2.200-1.800" stroke="#ffd29a" stroke-width="1.2"/></svg>`,winter: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><g stroke="#cfeaff"><path d="M12 2.500v19M3.800 7.200l16.400 9.600M3.800 16.800l16.400-9.600"/><path d="M9.800 4.200L12 6.500l2.200-2.300M9.800 19.800L12 17.500l2.200 2.300M5 9.200l3.100.8-.6 3.200M19 14.800l-3.100-.8.600-3.200M5 14.800l3.100-.8-.6-3.200M19 9.200l-3.100.8.600 3.200" stroke-width="1.3"/></g></svg>`,morning: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 17h18" stroke="#c8b8f0"/><path d="M7 17a5 5 0 0 1 10 0" fill="#ffcf7a" stroke="#f0a040"/><g stroke="#ffd98a"><path d="M12 6.500v2M5 10l1.400 1.400M19 10l-1.400 1.400M2.500 14.500h2M19.500 14.500h2"/></g><path d="M7 21h10" stroke="#8ab0e8" stroke-width="1.4"/></svg>`,day: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="12" cy="12" r="4.800" fill="#ffe27a" stroke="#f0b030"/><g stroke="#ffd060"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900l2.100 2.100M17 17l2.100 2.100M19.100 4.900L17 7M7 17l-2.100 2.100"/></g></svg>`,evening: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 16h18" stroke="#e8a090"/><path d="M6.500 16a5.500 5.500 0 0 1 11 0z" fill="#ff9a50" stroke="#e8683a"/><g stroke="#ffb878"><path d="M12 5.500v2M4.800 9l1.500 1.300M19.200 9l-1.500 1.300"/></g><path d="M5 19.500h14M8 22h8" stroke="#a890e0" stroke-width="1.4"/></svg>`,night: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M19 14.500A8 8 0 1 1 9.500 4.200a6.500 6.500 0 0 0 9.500 10.300z" fill="#f4e6b0" stroke="#d8c070"/><path d="M18 3.500v3M16.500 5h3" stroke="#fff0c0" stroke-width="1.4"/></svg>`,dawn: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M3 17.500h18" stroke="#8a9ad8"/><path d="M16 14a4.500 4.500 0 1 1-5-7 3.800 3.800 0 0 0 5 7z" fill="#cfd8ff" stroke="#9aa8e0"/><path d="M5 11l.6 1.600L7.200 13 5.600 13.600 5 15.200l-.6-1.600L2.800 13l1.600-.4z" fill="#fff0c0" stroke="none"/><path d="M7 21h10" stroke="#e8a090" stroke-width="1.4"/></svg>`,soundon: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" fill="#f4ead8" stroke="#f4ead8"/><path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11" stroke="#ffcf7a"/></svg>`,soundoff: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" fill="#8a7aa8" stroke="#8a7aa8"/><path d="M16 9.500l5 5M21 9.500l-5 5" stroke="#ff8a7a"/></svg>`,q0: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect x="3" y="3" width="18" height="13" rx="2" fill="#2a2450" stroke="#f4ead8" stroke-width="1.5"/><path d="M5 14l4.5-5 3 3.2 2.3-2.2L19 14z" fill="#8ad0a0" stroke="none"/><circle cx="16" cy="7" r="1.6" fill="#ffd870" stroke="none"/><circle cx="7" cy="20.5" r="1.6" fill="#ffcf7a" stroke="none"/><circle cx="12" cy="20.5" r="1.6" fill="#5a4a80" stroke="none"/><circle cx="17" cy="20.5" r="1.6" fill="#5a4a80" stroke="none"/></svg>`,q1: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect x="3" y="3" width="18" height="13" rx="2" fill="#2a2450" stroke="#f4ead8" stroke-width="1.5"/><path d="M5 14l4.5-5 3 3.2 2.3-2.2L19 14z" fill="#8ad0a0" stroke="none"/><circle cx="16" cy="7" r="1.6" fill="#ffd870" stroke="none"/><circle cx="7" cy="20.5" r="1.6" fill="#ffcf7a" stroke="none"/><circle cx="12" cy="20.5" r="1.6" fill="#ffcf7a" stroke="none"/><circle cx="17" cy="20.5" r="1.6" fill="#5a4a80" stroke="none"/></svg>`,q2: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><rect x="3" y="3" width="18" height="13" rx="2" fill="#2a2450" stroke="#f4ead8" stroke-width="1.5"/><path d="M5 14l4.5-5 3 3.2 2.3-2.2L19 14z" fill="#8ad0a0" stroke="none"/><circle cx="16" cy="7" r="1.6" fill="#ffd870" stroke="none"/><circle cx="7" cy="20.5" r="1.6" fill="#ffcf7a" stroke="none"/><circle cx="12" cy="20.5" r="1.6" fill="#ffcf7a" stroke="none"/><circle cx="17" cy="20.5" r="1.6" fill="#ffcf7a" stroke="none"/></svg>`,eye: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M2 12s3.800-6.500 10-6.500S22 12 22 12s-3.800 6.500-10 6.500S2 12 2 12z" stroke="#f4ead8"/><circle cx="12" cy="12" r="3.200" fill="#ffcf7a" stroke="#f0a040"/><circle cx="12" cy="12" r="1.200" fill="#2a1408" stroke="none"/></svg>`,person: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><circle cx="12" cy="6" r="3" fill="#f4ead8" stroke="#f4ead8"/><path d="M6 21v-5a6 6 0 0 1 12 0v5" fill="#f4ead8" stroke="#f4ead8"/><path d="M3 4h3M3 4v3M21 4h-3M21 4v3" stroke="#ffcf7a" stroke-width="1.4"/></svg>`,pad: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 7h10a5 5 0 0 1 5 5l-1 5a2.500 2.500 0 0 1-4.300 1.200L15 16.500H9l-1.700 1.700A2.500 2.500 0 0 1 3 17l-1-5a5 5 0 0 1 5-5z" fill="#3a3060" stroke="#f4ead8"/><path d="M7.500 10v4M5.500 12h4" stroke="#f4ead8"/><circle cx="15.500" cy="10.500" r="1" fill="#ffcf7a" stroke="none"/><circle cx="18" cy="13" r="1" fill="#ff9a7a" stroke="none"/></svg>`};
+const QI = ['q0', 'q1', 'q2'], SI = { 봄: 'spring', 여름: 'summer', 가을: 'autumn', 겨울: 'winter' }, TI = { 아침: 'morning', 낮: 'day', 저녁: 'evening', 밤: 'night', 새벽: 'dawn' }; const WI = { 구름: 'wxcloud', 흐림: 'wxover', 비: 'wxrain', 눈: 'wxsnow', 안개: 'wxfog' };
+function setIc(id, ic, name) { const b = $(id); if (b.dataset.ic !== ic) { b.dataset.ic = ic; b.innerHTML = (IC_[ic] || ic) + ('lab' in b.dataset ? '<span>' + name + '</span>' : ''); } b.title = name; b.setAttribute('aria-label', name); }
 function setFP(on) { VIEW.fp = on; VIEW.pitch = 0; setZoom(1); setIc('view', on ? 'person' : 'eye', on ? '3인칭 시점' : '1인칭 시점'); if (on) toast('화면을 밀어 둘러보기 · 두 손가락으로 확대'); }
 cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(VIEW.zt * Math.exp(e.deltaY * (VIEW.fp ? -.0012 : .0012))); }, { passive: false });
 cv.addEventListener('pointerdown', e => { PTR.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (PTR.size === 2) { VIEW.d0 = pinchD(); VIEW.z0 = VIEW.zt; YAW.moved = 99; YAW.v = 0; return; } if (YAW.id !== null) return; YAW.id = e.pointerId; cv.setPointerCapture(e.pointerId); YAW.lx = YAW.sx = e.clientX; YAW.ly = YAW.sy = e.clientY; YAW.lt = YAW.st = performance.now(); YAW.v = 0; YAW.moved = 0; });
 cv.addEventListener('pointermove', e => { if (PTR.has(e.pointerId)) PTR.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (PTR.size >= 2) { const r = VIEW.d0 / pinchD(); setZoom(VIEW.fp ? VIEW.z0 / r : VIEW.z0 * r); return; }
   if (e.pointerId !== YAW.id || BUILD.on) return; const now = performance.now(), dx = e.clientX - YAW.lx, dy = e.clientY - (YAW.ly ?? e.clientY), k = 4.2 / innerWidth;
   YAW.moved = Math.max(YAW.moved, Math.hypot(e.clientX - YAW.sx, e.clientY - YAW.sy)); if (YAW.moved < 5) { YAW.lx = e.clientX; YAW.lt = now; return; }
-  const kk = VIEW.fp ? k / VIEW.zoom * .8 : k; YAW.d = (YAW.d || 0) - dx * kk; YAW.v = YAW.v * .5 - dx * kk / Math.max(.016, (now - YAW.lt) / 1000) * .5; if (VIEW.fp) VIEW.pitch = Math.max(-1.2, Math.min(1.2, VIEW.pitch - dy * kk * .8)); else VIEW.tpt = Math.max(-1.3, Math.min(.5, VIEW.tpt + dy * kk * .9)); YAW.lx = e.clientX; YAW.ly = e.clientY; YAW.lt = now; });
+  const kk = VIEW.fp ? k / VIEW.zoom * .8 : k; YAW.d = (YAW.d || 0) - dx * kk; YAW.v = YAW.v * .5 - dx * kk / Math.max(.016, (now - YAW.lt) / 1000) * .5; if (VIEW.fp) VIEW.pitch = Math.max(-1.25, Math.min(1.25, VIEW.pitch - dy * 2.4 / Math.max(240, innerHeight) / VIEW.zoom)); /* 1인칭: 위아래로 밀면 고개를 든다·숙인다 */ else VIEW.tpt = Math.max(-1.3, Math.min(.5, VIEW.tpt + dy * kk * .9)); YAW.lx = e.clientX; YAW.ly = e.clientY; YAW.lt = now; });
 const yawEnd = e => { PTR.delete(e.pointerId); if (e.pointerId !== YAW.id) return; YAW.id = null; if (performance.now() - YAW.lt > 80) YAW.v = 0;
   if (e.type === 'pointerup' && YAW.moved < 6 && performance.now() - YAW.st < 450) tapAt(e.clientX, e.clientY); };   // a tap (not a swipe) throws the net there
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), seaPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3();
@@ -258,23 +261,28 @@ function tapAt(px, py) {
   if (ray.ray.intersectPlane(seaPlane, _hit)) throwAt(_hit.x, _hit.z);
 }
 cv.addEventListener('pointerup', yawEnd); cv.addEventListener('pointercancel', yawEnd);
+for (const ev of ['touchstart', 'touchmove']) cv.addEventListener(ev, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // 세로로 미는 손짓을 앱·브라우저가 가로채지 않게(1인칭 위아래 시점이 끊기던 원인)
 const keys = new Set();
 addEventListener('keydown', e => { keys.add(e.key.toLowerCase()); if (e.key === ' ' && ACT && ACT.run) ACT.run(); if (e.key.toLowerCase() === 'f' && !e.repeat && started) setWalk(ctrl === 'raft'); if (e.key.toLowerCase() === 'e' && !e.repeat) toggleSail(); if (e.key.toLowerCase() === 'v' && !e.repeat) setFP(!VIEW.fp); if (e.key.toLowerCase() === 'b' && !e.repeat) setBuild(!BUILD.on); if (e.key === '=' || e.key === '+') setZoom(VIEW.zoom * (VIEW.fp ? 1.15 : .87)); if (e.key === '-') setZoom(VIEW.zoom * (VIEW.fp ? .87 : 1.15)); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 const joy = $('joy'), knob = $('knob'); let jid = null, jc = { x: 0, y: 0 };
-joy.addEventListener('pointerdown', e => { jid = e.pointerId; joy.setPointerCapture(jid); const r = joy.getBoundingClientRect(); jc = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; jmove(e); });
+joy.addEventListener('pointerdown', e => { jid = e.pointerId; try { joy.setPointerCapture(jid); } catch (er) {} const r = joy.getBoundingClientRect(); jc = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; jmove(e); });
 joy.addEventListener('pointermove', e => { if (e.pointerId === jid) jmove(e); });
 const jend = e => { if (e.pointerId !== jid) return; jid = null; S.inX = S.inZ = 0; knob.style.transform = ''; };
 joy.addEventListener('pointerup', jend); joy.addEventListener('pointercancel', jend);
-function jmove(e) { const js = window.__joyS || 1, R = 52 * js; let dx = e.clientX - jc.x, dy = e.clientY - jc.y; const l = Math.hypot(dx, dy); if (l > R) { dx *= R / l; dy *= R / l; } knob.style.transform = `translate(${dx / js}px,${dy / js}px)`; S.inX = dx / R; S.inZ = dy / R; }
+function jmove(e) { const js = window.__joyS || 1, R = Math.max(30, (joy.offsetWidth || 120) * .4) * js; let dx = e.clientX - jc.x, dy = e.clientY - jc.y; const l = Math.hypot(dx, dy); if (l > R) { dx *= R / l; dy *= R / l; } knob.style.transform = `translate(${dx / js}px,${dy / js}px)`;
+  const m = Math.min(1, l / R), dz = .12, k = m < dz ? 0 : (m - dz) / (1 - dz) / (m || 1); S.inX = dx / R * k; S.inZ = dy / R * k; }   // 가장자리까지 밀면 최대, 가운데 살짝 떨림은 무시
+const inputReset = () => { jid = null; S.inX = S.inZ = 0; knob.style.transform = ''; keys.clear(); };   // 앱을 벗어나면 스틱·키가 눌린 채로 남지 않게
+addEventListener('blur', inputReset); document.addEventListener('visibilitychange', () => { if (document.hidden) { inputReset(); try { ship.save(); } catch (e) {} } });
 $('netbtn').addEventListener('pointerdown', e => { e.preventDefault(); if (started && ACT && ACT.run) ACT.run(); });
 // —— Modes: 0 = drifting (slow, close view, net), 1 = sailing (sail up, high view, fast) ——
 let sailing = false, mode = 0;   // mode eases 0 → 1
-function toggleSail() { if (!started || N.st !== 'idle' || ctrl === 'foot' || BUILD.on) return; if (!sailing && !ship.masts.length) { toast('돛대가 없어요 · 배 꾸미기에서 세워요'); return; } sailing = !sailing; $('sailbtn').textContent = sailing ? '돛 내리기' : '돛 올리기'; document.body.classList.toggle('sailing', sailing); toast(sailing ? '항해 모드' : '표류 모드'); sfx.whoosh(); }
+function toggleSail() { if (!started || BUILD.on) return; if (ctrl === 'foot') { toast('배에 올라 조종할 때 돛을 올려요'); return; } if (N.st !== 'idle') { toast('그물을 거두는 중이에요 · 잠깐만요'); return; } if (!sailing && !ship.masts.length) { toast('돛대가 없어요 · 배 꾸미기에서 세워요'); return; } sailing = !sailing; $('sailbtn').textContent = sailing ? '돛 내리기' : '돛 올리기'; document.body.classList.toggle('sailing', sailing); toast(sailing ? '항해 모드' : '표류 모드'); sfx.whoosh(); }
 $('sailbtn').addEventListener('pointerdown', e => { e.preventDefault(); toggleSail(); });
 
 // —— 배 꾸미기: 위에서 내려다보며 갑판 격자에 설치물을 놓고, 옮기고, 돌리고, 치운다. 폭과 길이도 여기서 ——
 const BUILD = { on: false, k: 0, sel: null, pick: null, moving: false };
+const buildLamp = new THREE.PointLight('#ffe9c8', 0, 14, 0); buildLamp.position.set(0, 5.5, -1.5); raft.add(buildLamp);   // 늘 켜 두고 세기만 바꾼다(켜고 끄면 셰이더를 다시 짠다)
 const MATS = ['plank', 'rope', 'wood', 'stone', 'fiber', 'cloth', 'barrel', 'iron', 'coconut'];
 const hasAll = need => Object.entries(need).every(([k, v]) => INV[k] >= v);
 const costTxt = need => Object.entries(need).map(([k, v]) => `<i class="${INV[k] >= v ? 'have' : 'miss'}">${INAME[k]} ${v}</i>`).join('');
@@ -291,7 +299,7 @@ function setBuild(on) {
 function buildTap(px, py) {
   const r = cv.getBoundingClientRect(); ndc.set((px - r.left) / r.width * 2 - 1, -((py - r.top) / r.height * 2 - 1)); ray.setFromCamera(ndc, camera);
   raft.updateMatrixWorld(); const inv = raft.matrixWorld.clone().invert(), rl = ray.ray.clone().applyMatrix4(inv);
-  if (!rl.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -.12), _hit)) return;
+  if (!rl.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(ship.deckY() + .12)), _hit)) return;
   const { i, j } = ship.cellOf(_hit.x, _hit.z), SH = ship.SH, inside = i >= 0 && j >= 0 && i < SH.W && j < SH.L;
   if (BUILD.pick) { const t = BUILD.pick, D = SHIP_ITEMS[t];
     if (!inside) { BUILD.pick = null; renderBuild(); return; }
@@ -319,8 +327,8 @@ function renderBuild() {
   $('bsize').innerHTML = `<span>폭</span>${sz('−', -1, 0)}${sz('+', 1, 0)}<span>길이</span>${sz('−', 0, -1)}${sz('+', 0, 1)}<small>한 줄: 판자 ${SH.L + 1}·${SH.W + 1}, 밧줄 2</small>` + (SH.armor ? `<button data-b="armor" title="떼면 쇠붙이를 돌려받아요">쇠 덧판 떼기</button>` : `<button data-b="armor" ${hasAll(armorCost()) ? '' : 'disabled'}>쇠 덧판 · 쇠붙이 ${armorCost().iron}·판자 ${armorCost().plank}</button>`);
   if (sel) { const D = SHIP_ITEMS[sel.t];
     $('bsel').innerHTML = `<b>${D.name}</b><small>${D.desc}</small><button data-b="rot" ${D.rot ? '' : 'disabled'}>돌리기</button><button data-b="move" class="${BUILD.moving ? 'on' : ''}">${BUILD.moving ? '갈 곳을 눌러요' : '옮기기'}</button><button data-b="del">치우기</button><button data-b="x">✕</button>`;
-    ship.highlight(sel, BUILD.moving ? '#6ab0ff' : '#ffc860'); }
-  else { $('bsel').innerHTML = BUILD.pick ? `<b>${SHIP_ITEMS[BUILD.pick].name}</b><small>놓을 칸을 눌러요</small><button data-b="x">✕</button>` : '<small>설치물을 고르거나, 갑판의 물건을 눌러 옮기거나 치워요</small>'; ship.highlight(null); }
+    ship.highlight(sel, BUILD.moving ? '#6ab0ff' : '#ffc860'); ship.spots(BUILD.moving ? sel.t : null, sel); }
+  else { const nSp = ship.spots(BUILD.pick); $('bsel').innerHTML = BUILD.pick ? `<b>${SHIP_ITEMS[BUILD.pick].name}</b><small>${nSp ? '초록 칸을 눌러 놓아요' : '빈자리가 없어요 · 갑판의 물건을 치우거나 배를 넓혀요'}</small><button data-b="x">✕</button>` : '<small>설치물을 고르거나, 갑판의 물건을 눌러 옮기거나 치워요</small>'; ship.highlight(null); }
   $('bgrp').innerHTML = '';
   const stk = Object.entries(STOCK()).filter(([t, n]) => n > 0 && SHIP_ITEMS[t]), bD = SHIP_ITEMS.bench, bOk = ship.count('bench') < bD.max && hasAll(bD.cost);
   $('bpal').innerHTML = `<button data-pick="bench" class="${BUILD.pick === 'bench' ? 'on' : ''}${bOk ? '' : ' dim'}"><b>제작대</b><em>${ship.count('bench')}/1 · 판자로 짜요</em><span class="need">${costTxt(bD.cost)}</span></button>`
@@ -396,7 +404,13 @@ function openRefit() { REFIT.open = true; REFIT.sel = ship.SH.hull; $('refit').c
 function closeRefit() { REFIT.open = false; $('refit').classList.remove('open'); if (REFIT.g) { PV.sc.remove(REFIT.g); REFIT.g = null; } }
 function refitModel() { if (REFIT.g) PV.sc.remove(REFIT.g); const g = ship.previewHull(REFIT.sel, ship.SH.W, ship.SH.L); g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   if (!PV.water) { PV.water = new THREE.Mesh(new THREE.CircleGeometry(60, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#1e5a78', roughness: .6, metalness: .1, transparent: true, opacity: .72 })); PV.water.receiveShadow = true; }
-  const root = new THREE.Group(); root.add(g, PV.water); REFIT.g = root; REFIT.hull = g; PV.sc.add(root); }
+  const root = new THREE.Group(); root.add(g, PV.water); REFIT.g = root; REFIT.hull = g; PV.sc.add(root);
+  g.updateMatrixWorld(true); const bx = new THREE.Box3().setFromObject(g), sp = bx.getBoundingSphere(new THREE.Sphere()); REFIT.c = sp.center.clone(); REFIT.c.x = REFIT.c.z = 0; REFIT.c.y = Math.max(bx.min.y + (bx.max.y - bx.min.y) * .38, .3);
+  REFIT.R = Math.max(Math.hypot(bx.max.x - bx.min.x, bx.max.z - bx.min.z) / 2, (bx.max.y - Math.max(0, bx.min.y)) * .62); }
+// 배 미리보기: 돌아도 크기가 출렁이지 않게 처음 잰 둘레로 한 번 맞추고, 좁은 쪽 시야각에 배 전체가 들어오게 한다
+function refitFrame(w, h) { const P = pvInit(); P.r.setSize(w, h, false); P.cam.fov = 30; P.cam.aspect = w / h; P.cam.updateProjectionMatrix();
+  const vf = P.cam.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * P.cam.aspect), d = REFIT.R / Math.sin(Math.min(vf, hf)) * 1.04, dir = new THREE.Vector3(1, .36, 1.25).normalize();
+  P.cam.position.copy(REFIT.c).addScaledVector(dir, d); P.cam.lookAt(REFIT.c); }
 const bar = v => `<i class="bar"><u style="width:${Math.round(Math.min(1, v) * 100)}%"></u></i>`;
 function renderRefit() { if (!REFIT.open) return; const cur = ship.SH.hull, lv = techLv();
   $('rlist').innerHTML = HULL_ORDER.map((k, n) => { const H = HULLS[k], lk = H.lv > lv; return `<button data-rh="${k}" class="${k === REFIT.sel ? 'on' : ''}${lk ? ' dim' : ''}"><span class="no">${n + 1}</span><b>${H.name}</b><em>${k === cur ? '지금 배' : lk ? '기술 Lv ' + H.lv + ' 필요' : 'Lv ' + H.lv}</em></button>`; }).join('');
@@ -410,7 +424,7 @@ function renderRefit() { if (!REFIT.open) return; const cur = ship.SH.hull, lv =
   refitModel(); }
 function refitTick(t) { if (!REFIT.open || !REFIT.g) return; const el = $('rview'), w = el.clientWidth, h = el.clientHeight; if (w < 10 || h < 10) return;
   REFIT.hull.rotation.y = t * .35; REFIT.hull.position.y = Math.sin(t * 1.3) * .03; REFIT.hull.rotation.z = Math.sin(t * 1.1) * .015;
-  pvFrame(REFIT.hull, w, h, [1, .42, 1.2], .72); PV.r.render(PV.sc, PV.cam); }
+  refitFrame(w, h); PV.r.render(PV.sc, PV.cam); }
 $('refit').addEventListener('click', e => { const b = e.target.closest('button'); if (e.target.id === 'refit') return closeRefit(); if (!b || b.disabled) return;
   if (b.id === 'rclose') return closeRefit();
   if (b.id === 'rbuild') { closeRefit(); return setBuild(true); }
@@ -466,13 +480,12 @@ $('mute').addEventListener('click', () => { muted = !muted; setIc('mute', muted 
 const QN = ['가볍게', '고화질', '최고'];
 $('qual').addEventListener('click', () => { Q = (Q + 2) % 3; HQ = Q > 0; setIc('qual', QI[Q], '화질: ' + QN[Q]); key.castShadow = HQ; try { localStorage.setItem('drift-q', ['low', 'high', 'ultra'][Q]); } catch (e) {} resize(); });
 setIc('qual', QI[Q], '화질: ' + QN[Q]); key.castShadow = HQ;
-let clkTxt = '';
-$('clk').addEventListener('click', () => { if (started) ATM.nextTime(); });
-$('ssn').addEventListener('click', () => { if (started) ATM.nextSeason(); });
+let clkTxt = '', wxTxt = '';
+// 계절·시간은 지금 상태만 보여 줘요(누르면 바뀌지 않음)
 const beginGame = () => { started = true; sfx.start(); resize(); };
 $('start').addEventListener('click', () => {
   $('start').classList.add('gone');
-  if (new URLSearchParams(location.search).has('skipintro')) return beginGame();
+  if (new URLSearchParams(location.search).has('skipintro') || window.__cont) return beginGame();
   INTRO = createIntro({ renderer, camera, mainScene: scene, getMuted: () => muted, onEnd: beginGame }); window.__INTRO = INTRO; INTRO.start().then(resize);
 });
 $('introskip').addEventListener('click', () => INTRO && INTRO.skip());
@@ -492,7 +505,8 @@ function canStand(x, z) { if (onRaftAt(x, z)) return true;
   if (!onRaftAt(F.x, F.z)) { const g1 = groundAt(x, z).h, g0 = groundAt(F.x, F.z).h; if (g1 > -.3 && g1 > g0 + .002 && slopeAt(x, z) > 1.1) { F.steep = (F.steep || 0) + 1; return false; } } for (const o of solids) if ((x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + .22) ** 2) return false; return true; }
 
 // —— Survival, bag, crafting, farming ——
-const ST = { food: 100, water: 100, hp: 100 };
+const ST = { food: 100, water: 100, hp: 100, sta: 100 };   // sta = 기력: 수영·벌목에 쓰고, 쉬면 찬다
+const STA = { low: false, cost: { swimGrab: 20, chop: 12 } }, CHOP = { at: -1e9, face: 0 }, felled = new Set(), FELL = [];
 const INV = { plank: 0, rope: 0, fiber: 0, wood: 0, stone: 0, coconut: 0, seed: 1, potato: 0, water: 1, barrel: 0, cloth: 0, baked: 0, iron: 0, egg: 0, honey: 0, fish: 0, dryfish: 0, smoked: 0 };
 const INAME = { plank: '판자', rope: '밧줄', fiber: '섬유', wood: '나뭇가지', stone: '돌', coconut: '코코넛', seed: '씨감자', potato: '감자', water: '빗물', barrel: '빈 통', cloth: '돛천', baked: '군감자', iron: '쇠붙이', egg: '달걀', honey: '꿀', fish: '생선', dryfish: '마른 생선', smoked: '훈제 생선' };
 const EAT = { fish: { food: 12, water: 3, verb: '먹기' }, dryfish: { food: 30, water: 0, verb: '먹기' }, smoked: { food: 44, water: 0, verb: '먹기' }, egg: { food: 16, water: 2, verb: '먹기' }, honey: { food: 14, water: 6, verb: '먹기' }, baked: { food: 48, water: 0, verb: '먹기' }, coconut: { food: 12, water: 18, verb: '먹기' }, potato: { food: 32, water: 0, verb: '먹기' }, water: { food: 0, water: 35, verb: '마시기' } };
@@ -518,24 +532,29 @@ function consume(k) { const e = EAT[k]; if (!e || INV[k] < 1) return; INV[k]--; 
 const GROW = 35, TAG = { it: null, ttl: 0 };
 function sleep() {   // 해먹: 화면이 어두워졌다 밝아지면 아침, 체력은 차고 배는 고프다
   const fd = $('fade'); fd.style.transition = 'opacity .6s'; fd.style.opacity = 1; sfx.whoosh();
-  setTimeout(() => { const st = ATM.st; if (st.p > .06) st.day++; st.p = .06; ATM.update(0, true); ST.hp = 100; ST.food = Math.max(0, ST.food - 15); ST.water = Math.max(0, ST.water - 20); fd.style.opacity = 0; toast('잘 잤어요 · 아침이에요'); }, 900); }
+  setTimeout(() => { const st = ATM.st; if (st.p > .06) st.day++; st.p = .06; ATM.update(0, true); ST.hp = 100; ST.sta = 100; ST.food = Math.max(0, ST.food - 15); ST.water = Math.max(0, ST.water - 20); fd.style.opacity = 0; toast('잘 잤어요 · 아침이에요'); }, 900); }
 const cropTxt = it => { const C = it.c, pct = C.st >= 4 ? 100 : C.st ? Math.round(((C.st - 1) * GROW + C.t) / (3 * GROW) * 100) : 0; return `<b>감자</b> ${ship.STAGE[C.st]}${C.st ? ` · ${pct}%` : ' · 씨감자를 심어요'}`; };   // 텃밭·빗물받이는 갑판 설치물(ship.js): 각자 상태(it.c)를 가진다
 { const p0 = ship.planters[0]; if (p0 && !localStorage.getItem('drift-ship')) p0.c.st = 2; }   // 첫 출항: 텃밭에 감자가 자라고 있다
 const fitPos = (it, y = .3) => it.g.localToWorld(_w.set(0, y, 0)).clone();
 // the one big context button: 그물 / 줍기 / 심기 / 수확 / 물 받기
 let ACT = null;
 function pickAction() {
+  { const pa = PIR.act(clock); if (pa) return pa; }
   { const sa = SITE.act(ctrl === 'foot' ? hero.root.position : S, ctrl === 'foot'); if (sa) return sa; }
   if (ctrl === 'raft') return { label: '그물', sub: '가까운 표류물', ready: !!nearest && N.st === 'idle' && !sailing, run: throwNet };
   const hp = hero.root.position;
   if (!SV) for (const it of islets) { const I = it.I; if (!I.lp) continue; const d = lhDoor(I); if (Math.hypot(d.x - hp.x, d.z - hp.z) < 2.5) {
     const key = I.cx + ':' + I.cz;
-    if (I.big) { const i = I.big - 1; if (WRLD.lit.has(i)) return { label: '등대', sub: LH_PART[i] + ' · 불이 켜짐', ready: false, run: null };
+    if (I.big) { const i = I.big - 1; if (WRLD.lit.has(i)) return { label: '등대 쉼터', sub: '쉬기 · 빛길 · 기록', ready: true, run: () => PROG.haven(I) };
       if (!charted.has(key)) return { label: '등록', sub: '주변 지도', ready: true, run: () => startSurvey(I) };
-      return { label: '점등', sub: LH_PART[i] + ' 동력로', ready: true, run: () => lightLH(I) }; }
+      return { label: '점등', sub: PROG.needTxt(i), ready: true, run: () => PROG.offer(I) }; }
     return charted.has(key) ? { label: '등대', sub: '지도 등록됨', ready: false, run: null } : { label: '등록', sub: '주변 지도', ready: true, run: () => startSurvey(I) }; } }
   let best = null, bd = 1.6; for (const it of gathers) { if (!it.alive) continue; const d = Math.hypot(it.wx - hp.x, it.wz - hp.z); if (d < bd) { bd = d; best = it; } }
   if (best) return { label: '줍기', sub: GNAME[best.kind], ready: true, run: () => { best.alive = false; best.m.visible = false; picked.add(best.id); loot(best.kind); sfx.burst(.15, 900, 1600, .3); refreshLists(); } };
+  if (!F.swim && !onRaftAt(F.x, F.z)) { let tp = null, td = 1.5;   // 벌목: 섬의 야자나무 곁에서 도끼질 3번이면 쓰러진다
+    for (const it of islets) { if (Math.hypot(it.x - hp.x, it.z - hp.z) > it.r + 4) continue; it.palms.forEach((pl, k) => { if (!pl.visible || pl.userData.fall) return; const d = Math.hypot(it.x + pl.position.x - hp.x, it.z + pl.position.z - hp.z); if (d < td) { td = d; tp = { it, pl, k }; } }); }
+    if (tp) { const c = STA.cost.chop, n = tp.pl.userData.hits || 0, ok = ST.sta >= c;
+      return { label: '나무 베기', sub: ok ? '기력 ' + c + ' · ' + n + '/3' : '기력이 모자라요', ready: ok, run: () => chopPalm(tp) }; } }
   if (onRaftAt(F.x, F.z)) {
     let pl = null, pd = 1.9; for (const it of ship.planters) { const pp = fitPos(it), d = Math.hypot(pp.x - hp.x, pp.z - hp.z) - (it.mult ? .5 : 0); if (d < pd && d < 1.4) { pd = d; pl = it; } }
     if (pl) { const C = pl.c;
@@ -571,7 +590,7 @@ function pickAction() {
         if (T === 'flare') return { label: '신호탄 쏘기', sub: '섬유 2 · 나뭇가지 1', ready: INV.fiber >= 2 && INV.wood >= 1 && !ship.flareS, run: fireFlare };
         if (T === 'crane') { if (C.dive > 0) return { label: '잠수 중', sub: '바닥을 뒤지는 중', ready: false, run: null };
           return { label: '잠수종 내리기', sub: C.cd > 0 ? '밧줄 감는 중 ' + Math.ceil(C.cd) + '초' : mode > .2 ? '배를 멈춰야 해요' : '바닥의 쇠붙이', ready: C.cd <= 0 && mode < .2, run: () => { if (C.cd > 0 || mode > .2) return; C.dive = 8; sfx.splash(); } }; }
-        if (T === 'ladder') return { label: '헤엄쳐 건지기', sub: '가까운 표류물', ready: mode < .2, run: swimGrab };
+        if (T === 'ladder') return { label: '헤엄쳐 건지기', sub: ST.sta >= STA.cost.swimGrab ? '기력 ' + STA.cost.swimGrab + ' · 가까운 표류물' : '기력이 모자라요', ready: mode < .2 && ST.sta >= STA.cost.swimGrab, run: swimGrab };
         if (T === 'repair') return { label: '수리', sub: '선체 ' + Math.round(ship.SH.hp) + '% · 판자 2', ready: ship.SH.hp < 100 && INV.plank >= 2, run: () => { if (ship.SH.hp >= 100 || INV.plank < 2) return; INV.plank -= 2; ship.SH.hp = Math.min(100, ship.SH.hp + 25); ship.save(); toast('선체를 고쳤어요 · ' + Math.round(ship.SH.hp) + '%'); sfx.burst(.25, 200, 120, .5); renderBag(); } };
       } }
     for (const it of ship.pets) { const cp = it.cat.m.getWorldPosition(_w), C = it.c; if (Math.hypot(cp.x - hp.x, cp.z - hp.z) < 1.2) return { label: '쓰다듬기', sub: '고양이', ready: C.cd <= 0, run: () => { if (C.cd > 0) return; C.cd = 45; ST.hp = Math.min(100, ST.hp + 8); toast('고양이가 골골거려요 · 체력 +8'); sfx.ding(); } }; }
@@ -600,10 +619,20 @@ function fireFlare() { if (INV.fiber < 2 || INV.wood < 1 || ship.flareS) return;
 function openChart() { for (const L of WRLD.lh) { const a = Math.floor(L.x / CH), b = Math.floor(L.z / CH); lhSeen.add(a + ':' + b);
     for (let u = -4; u <= 4; u++) for (let v = -4; v <= 4; v++) seen.add((Math.floor(L.x / MAPC) + u) + ':' + (Math.floor(L.z / MAPC) + v)); }
   setMap(true); toast('해도에 일곱 등대 자리를 옮겨 그렸어요'); }
-function swimGrab() { if (mode > .2) return; const got = items.filter(it => it.alive && it !== N.it && Math.hypot(it.m.position.x - S.x, it.m.position.z - S.z) < Math.max(ship.SH.W, ship.SH.L) / 2 + 6).slice(0, 2);
-  if (!got.length) { toast('헤엄쳐 닿을 표류물이 없어요'); return; } fadeDo(() => { for (const it of got) { it.alive = false; it.m.visible = false; picked.add(it.id); loot(it.type); } sfx.splash(); }); }
+function chopPalm({ it, pl, k }) { const c = STA.cost.chop; if (ST.sta < c) { toast('기력이 모자라요 · 조금 쉬었다가 해요'); return; } if (pl.userData.fall || !pl.visible || performance.now() - CHOP.at < 500) return;
+  ST.sta -= c; { const hp0 = hero.root.position; CHOP.face = Math.atan2(it.x + pl.position.x - hp0.x, it.z + pl.position.z - hp0.z); CHOP.at = performance.now(); }   // 도끼 모션을 시작하고, 찍는 순간(0.25초 뒤)에 나무가 흔들리며 소리가 난다
+  pl.userData.hits = (pl.userData.hits || 0) + 1; setTimeout(() => { pl.userData.shake = .35; sfx.burst(.16, 260, 90, .55); }, 250);
+  if (pl.userData.hits < 3) { toast('쿵! 한 번 더 · ' + pl.userData.hits + '/3'); return; }
+  setTimeout(() => fellPalm(it, pl, k), 300); }
+function fellPalm(it, pl, k) { if (pl.userData.fall) return;
+  const id = 'p' + it.I.cx + ',' + it.I.cz + ',' + k, wx = it.x + pl.position.x, wz = it.z + pl.position.z; felled.add(id);
+  const hp = hero.root.position, ax = Math.atan2(wx - hp.x, wz - hp.z); pl.userData.fall = { t: 0, ax, rx: pl.rotation.x, rz: pl.rotation.z };   // 사람 반대쪽으로 쓰러진다
+  FELL.push(pl); dropPalmSolid(wx, wz); INV.wood += 3; INV.fiber += 1; if (Math.random() < .5) INV.coconut += 1; toast('나무가 쓰러졌어요 · 나뭇가지 +3 · 섬유 +1'); sfx.whoosh(); renderBag(); }
+function dropPalmSolid(wx, wz) { for (const arr of [solids, ...[...chunks.values()].map(c => c.sol)]) { const i = arr.findIndex(o => o.r === .35 && Math.abs(o.x - wx) < .01 && Math.abs(o.z - wz) < .01); if (i >= 0) arr.splice(i, 1); } }
+function swimGrab() { if (mode > .2) return; if (ST.sta < STA.cost.swimGrab) { toast('기력이 모자라요 · 조금 쉬었다가 해요'); return; } const got = items.filter(it => it.alive && it !== N.it && Math.hypot(it.m.position.x - S.x, it.m.position.z - S.z) < Math.max(ship.SH.W, ship.SH.L) / 2 + 6).slice(0, 2);
+  if (!got.length) { toast('헤엄쳐 닿을 표류물이 없어요'); return; } ST.sta -= STA.cost.swimGrab; fadeDo(() => { for (const it of got) { it.alive = false; it.m.visible = false; picked.add(it.id); loot(it.type); } sfx.splash(); }); }
 function setWalk(on) {
-  if (on) { if (sailing || mode > .2 || N.st !== 'idle') return; ctrl = 'foot'; F.x = hero.root.position.x; F.z = hero.root.position.z; F.vx = F.vz = 0; toast('뗏목에서 내려 걸어요'); }
+  if (on) { if (sailing || mode > .2) { toast('돛을 내리고 배가 멈추면 내릴 수 있어요'); return; } if (N.st !== 'idle') { toast('그물을 거두는 중이에요 · 잠깐만요'); return; } ctrl = 'foot'; F.x = hero.root.position.x; F.z = hero.root.position.z; F.vx = F.vz = 0; toast('뗏목에서 내려 걸어요'); }
   else { if (!onRaftAt(F.x, F.z)) { toast('뗏목 위에서 조종할 수 있어요'); return; } ctrl = 'raft'; toast('뗏목 조종'); }
   sfx.whoosh();
 }
@@ -615,7 +644,7 @@ function renderBag() {
   const n = Object.values(INV).reduce((a, b) => a + b, 0); $('bagn').textContent = n;
   if (!$('bag').classList.contains('open')) return;
   $('inv').innerHTML = Object.keys(INV).filter(k => INV[k] > 0).map(k => `<div class="it"><img src="${icon(k)}" alt=""><span>${INAME[k]}</span><b>${INV[k]}</b>${EAT[k] ? `<button data-eat="${k}">${EAT[k].verb}</button>` : ''}</div>`).join('') || '<p class="empty">아직 빈 가방이에요</p>';
-  SITE.renderJournal();
+  SITE.renderJournal(); PROG.renderLogs(); PIR.renderLog();
   $('craft').innerHTML = RECIPES.map(r => { const ok = Object.entries(r.need).every(([k, v]) => INV[k] >= v) && (!r.can || r.can()), done = r.can && !r.can() && !r.bench;
     return `<div class="rc${ok ? ' ok' : ''}"><div><b>${r.name}</b><small>${typeof r.desc === 'function' ? r.desc() : r.desc}</small><span class="need">${Object.entries(r.need).map(([k, v]) => `<i class="${INV[k] >= v ? 'have' : 'miss'}">${INAME[k]} ${INV[k]}/${v}</i>`).join('')}</span></div><button data-make="${r.id}" ${ok ? '' : 'disabled'}>${done ? '완료' : r.bench && !r.can() ? '제작대 필요' : '만들기'}</button></div>`; }).join('');
 }
@@ -628,6 +657,9 @@ const SITE = createSites({ WRLD, INV, INAME, GNAME, RECIPES, ST, ship, ATM, toas
   reveal: (x, z, R) => { for (let a = Math.floor((x - R) / MAPC); a <= Math.floor((x + R) / MAPC); a++) for (let b = Math.floor((z - R) / MAPC); b <= Math.floor((z + R) / MAPC); b++) if (Math.hypot((a + .5) * MAPC - x, (b + .5) * MAPC - z) < R) seen.add(a + ':' + b); } });
 
 // —— Loop ——
+// 해적(pirates.js): 해역별 위험도로 나타나 통행료·포격전·따돌리기·승선 약탈, 가라앉히면 노획물
+const PIR = createPirates({ scene, camera, S, F, raft, ship, SEA, WRLD, INV, INAME, ST, toast, sfx, spray, wake, fadeDo, renderBag: () => renderBag(), zoneIdx, lightAt, groundAt, windAngle, ATM,
+  clock: () => clock, started: () => started, busy: () => BUILD.on || !!SV || REFIT.open || CRAFT.open || (INTRO && INTRO.active), aboard: () => ctrl === 'raft' || onRaftAt(F.x, F.z), heroPos: () => hero.root.position });
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const ss01 = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 let dtS = .016, drT = 0, drUp = 0, last = performance.now(), fpsT = 0, fpsN = 0, streamT = 0, hudT = 0;
@@ -635,7 +667,7 @@ stream(true);
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; clock += dt; const t = clock;
   if (INTRO && INTRO.active && INTRO.tick(dt)) { requestAnimationFrame(frame); return; }
-  if (started) { ATM.update(dt); const lb = ATM.label(); if (lb !== clkTxt) { clkTxt = lb; { const sl = ATM.seasonLabel(), tl = ATM.timeLabel(); setIc('ssn', SI[sl] || sl, sl); setIc('clk', TI[tl] || tl, tl); } } }
+  if (started) { ATM.update(dt); const lb = ATM.label(); if (lb !== clkTxt) { clkTxt = lb; { const sl = ATM.seasonLabel(), tl = ATM.timeLabel(); setIc('ssn', SI[sl] || sl, sl); setIc('clk', TI[tl] || tl, tl); } { const wl = ATM.weatherLabel(), we = $('wxc'); if (we) { const on = !!WI[wl]; we.style.display = we.previousElementSibling.style.display = on ? '' : 'none'; if (on) { if (wl !== wxTxt && wxTxt && started) toast(wl === '비' ? '비가 내려요 · 빗물받이가 빨리 차요' : wl === '눈' ? '눈이 펑펑 내려요' : wl === '안개' ? '안개가 끼었어요' : wl === '흐림' ? '하늘이 흐려졌어요' : '구름이 몰려와요'); setIc('wxc', WI[wl], wl); } wxTxt = wl; } } } }
   dtS += (dt - dtS) * .05; drT += dt; if (drT > 1.5) { drT = 0; const dr = window.__DR || 1; if (dtS > .031 && dr > .61) { window.__DR = Math.max(.6, dr - .12); drUp = 0; resize(); } else if (dtS < .02 && dr < 1 && ++drUp > 3) { window.__DR = Math.min(1, dr + .12); drUp = 0; resize(); } if (dtS >= .02) drUp = 0; }   // dynamic resolution: drop the render scale when frames get slow
   fpsN++; fpsT += dt; if (fpsT > .5) { $('fps').textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; }
 
@@ -656,7 +688,12 @@ function frame(now) {
   const wf = .35 + .65 * (.5 + .5 * Math.cos(S.hd - wa));                       // running before the wind is fast, beating into it slow
   const nm = ship.masts.length, sizeK = Math.max(.78, 1 - .025 * (ship.size() - 9)), sailK = nm ? 1 + .18 * (nm - 1) : 0;   // 돛대가 많을수록 빠르고, 배가 클수록 조금 느리다
   const hpK = .55 + .45 * Math.min(1, ship.SH.hp / 60), engK = ship.ENG.on && ship.engine ? 1 : 0, MAX = (1.7 + engK * (4.3 - mode * 2.3) + mode * 10.5 * wf * sailK) * sizeK * ship.H().spd * hpK * crewK(), acc = Math.min(1, dt * (.8 - mode * .35)), rix = onFoot ? 0 : ix, riz = onFoot ? 0 : iz;
-  S.vx += (rix * MAX - S.vx) * (onFoot ? Math.min(1, dt * 2) : acc); S.vz += (riz * MAX - S.vz) * (onFoot ? Math.min(1, dt * 2) : acc);
+  // 돛을 올리면 배는 뱃머리 쪽으로만 나아간다: 스틱은 가고 싶은 방향, 배는 키로 돌며 그쪽으로 속도를 낸다(옆으로 미끄러지지 않게)
+  const sm = onFoot ? 0 : ss01(Math.min(1, mode * 1.4)), fX = Math.sin(S.hd), fZ = Math.cos(S.hd), stk = Math.hypot(rix, riz);
+  let tvx = rix * MAX, tvz = riz * MAX;
+  if (sm > 0) { const al = stk > .05 ? (rix * fX + riz * fZ) / stk : 0, fw = stk * MAX * Math.max(0, Math.min(1, (al + .25) / 1.1)); tvx += (fX * fw - tvx) * sm; tvz += (fZ * fw - tvz) * sm; }
+  S.vx += (tvx - S.vx) * (onFoot ? Math.min(1, dt * 2) : acc); S.vz += (tvz - S.vz) * (onFoot ? Math.min(1, dt * 2) : acc);
+  if (sm > 0) { const lat = S.vx * fZ - S.vz * fX, kk = Math.min(1, dt * 2.6 * sm * (ship.SH.hull === 'raft' ? .6 : 1)); S.vx -= fZ * lat * kk; S.vz += fX * lat * kk; }   // 용골이 옆 흐름을 잡는다(뗏목은 덜)
   { const px = S.x, pz = S.z, dk = onFoot || !started || BUILD.on ? 0 : ship.count('anchor') && !sailing && Math.hypot(rix, riz) < .05 ? .15 : 1;   // 닻: 손을 놓으면 덜 떠밀린다
     S.x += (S.vx + (cur.x + Math.sin(wa) * .12) * dk) * dt; S.z += (S.vz + (cur.z + Math.cos(wa) * .12) * dk) * dt;
     if (raftHits(S.x, S.z, px, pz)) {                                             // the raft can't climb onto land: slide along the shore
@@ -665,10 +702,12 @@ function frame(now) {
   if (started && !onFoot) worldLimits(t, dt);
   const sp = Math.hypot(S.vx, S.vz);
   let turn = 0;
-  if (sp > .4 && !onFoot) { const want = Math.atan2(S.vx, S.vz); let d = want - S.hd; d = Math.atan2(Math.sin(d), Math.cos(d)); turn = d * Math.min(1, dt * (ship.helm ? 1.7 : .8) * ship.H().turn); S.hd += turn; }
+  if (!onFoot && (sp > .4 || (sm > .3 && stk > .1))) { const steer = sm > .3 && stk > .1, want = steer ? Math.atan2(rix, riz) : Math.atan2(S.vx, S.vz); let d = want - S.hd; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const flow = steer ? .55 + .45 * Math.min(1, sp / 3) : 1, kT = (ship.helm ? 1.7 : .8) * ship.H().turn * flow;   // 키는 물이 흘러야 잘 듣는다
+    turn = steer ? Math.sign(d) * Math.min(Math.abs(d) * Math.min(1, dt * kT * 2.5), dt * (.6 + kT * .8)) : d * Math.min(1, dt * kT); S.hd += turn; }
   // walking: deck, sand, shallows (up to the knees), never deep water or through trees and walls
   if (onFoot) {
-    const swim = !onRaftAt(F.x, F.z) && groundAt(F.x, F.z).h < -.7, spd = swim ? 1.5 : 3.1; F.swim = swim; F.vx += (ix * spd - F.vx) * Math.min(1, dt * 9); F.vz += (iz * spd - F.vz) * Math.min(1, dt * 9);
+    const swim = !onRaftAt(F.x, F.z) && groundAt(F.x, F.z).h < -.7, spd = swim ? (ST.sta > 0 ? 1.5 : .8) : 3.1; F.swim = swim; F.vx += (ix * spd - F.vx) * Math.min(1, dt * 9); F.vz += (iz * spd - F.vz) * Math.min(1, dt * 9);
     const nx = F.x + F.vx * dt, nz = F.z + F.vz * dt;
     if (canStand(nx, nz)) { F.x = nx; F.z = nz; } else if (canStand(nx, F.z)) F.x = nx; else if (canStand(F.x, nz)) F.z = nz;
     F.walk = Math.hypot(F.vx, F.vz); if (rawX < -.2) F.flip = -1; else if (rawX > .2) F.flip = 1;
@@ -695,10 +734,12 @@ function frame(now) {
     hR = SEA.heightAt(S.x + swC * sL, S.z - swF * sL, t), hL = SEA.heightAt(S.x - swC * sL, S.z + swF * sL, t), hRaft = (hC * 2 + hF + hB + hR + hL) / 6;
   S.wp = (S.wp ?? 0) + (-Math.atan2(hF - hB, sL * 2) - (S.wp ?? 0)) * Math.min(1, dt * 6); S.wr = (S.wr ?? 0) + (Math.atan2(hR - hL, sL * 2) - (S.wr ?? 0)) * Math.min(1, dt * 6);
   const bob = Math.sin(t * 1.7) * .03 + hRaft;
+  { const hT = sailing && !onFoot && ship.masts.length ? -Math.sin(wa - S.hd) * (.035 + .02 * Math.min(2, ship.masts.length - 1)) * Math.min(1, sp / 6) * (.5 + .5 * wf) * mode * (ship.SH.hull === 'raft' || ship.SH.hull === 'barge' ? .45 : 1) : 0;
+    S.heel = (S.heel || 0) + (hT - (S.heel || 0)) * Math.min(1, dt * 1.2); }   // 옆바람을 받으면 바람 아래쪽으로 기운다
   const fastK = Math.min(1, sp / 11), dip = W.lvl * .045, pitchSea = Math.sin(t * 2.3) * .03 * fastK;
   raft.position.set(S.x, -.06 + bob - dip * .6 + Math.max(0, -Math.sin(t * 2.3)) * .05 * fastK, S.z);
   raft.rotation.set(Math.sin(t * 1.3 + .4) * .012 - fastK * .035 + pitchSea + dip * Math.cos(W.ang) + S.wp, S.hd,
-    Math.sin(t * 1.1) * .01 + Math.max(-.09, Math.min(.09, -S.turn * .25 * mode)) - dip * Math.sin(W.ang) + S.wr);
+    Math.sin(t * 1.1) * .01 + Math.max(-.09, Math.min(.09, -S.turn * .25 * mode)) - dip * Math.sin(W.ang) + S.wr + S.heel);
   // bow spray when the raft slams into a swell at speed
   if (fastK > .55 && Math.sin(t * 2.3) < -.97 && t - (S.slam || 0) > 1) { S.slam = t; _v.set(0, 0, 1.8).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.hd); spray.burst(S.x + _v.x, S.z + _v.z, t, 1.1); }
   // camera: fixed high three-quarter view, trailing the raft a little
@@ -706,7 +747,7 @@ function frame(now) {
   const fxT = onFoot ? F.x : S.x + S.vx * lead, fzT = onFoot ? F.z : S.z + S.vz * lead;
   CT.x += (fxT - CT.x) * Math.min(1, dt * 3); CT.z += (fzT - CT.z) * Math.min(1, dt * 3); CT.y = (CT.y ?? 0) + ((onFoot ? Math.max(0, F.y) : 0) - (CT.y ?? 0)) * Math.min(1, dt * 3);
   const m = mode * mode * (3 - 2 * mode);
-  { if (SV && SV.top) YAW.a += dt * .22; SVZ += ((SV && SV.top ? 1.55 : 1) - SVZ) * Math.min(1, dt * 1.5); const zk = (onFoot ? .82 : 1) * SVZ * (VIEW.fp ? 1 : VIEW.zoom), off = (() => { const bx = 2.4 * (1 - m) * zk, by = (6.2 + m * 13) * zk, bz = (14.5 - m * 4.5) * zk, hd = Math.hypot(bx, bz), dd = Math.hypot(hd, by), el = VIEW.fp ? 0 : Math.max(.07, Math.min(1.45, Math.atan2(by, hd) + VIEW.tp)), kh = VIEW.fp ? 1 : dd * Math.cos(el) / hd; return VIEW.fp ? _v.set(bx, by, bz) : _v.set(bx * kh, dd * Math.sin(el), bz * kh); })().applyAxisAngle(THREE.Object3D.DEFAULT_UP, YAW.a);
+  { if (SV && SV.top) YAW.a += dt * .22; SVZ += ((SV && SV.top ? 1.55 : 1) - SVZ) * Math.min(1, dt * 1.5); const zk = (onFoot ? .82 : 1) * SVZ * (VIEW.fp ? 1 : VIEW.zoom), off = (() => { const bx = 2.4 * (1 - m) * zk, by = (6.2 + m * 9.5) * zk, bz = (14.5 - m * 2.5) * zk, hd = Math.hypot(bx, bz), dd = Math.hypot(hd, by), el = VIEW.fp ? 0 : Math.max(.07, Math.min(1.45, Math.atan2(by, hd) + VIEW.tp)), kh = VIEW.fp ? 1 : dd * Math.cos(el) / hd; return VIEW.fp ? _v.set(bx, by, bz) : _v.set(bx * kh, dd * Math.sin(el), bz * kh); })().applyAxisAngle(THREE.Object3D.DEFAULT_UP, YAW.a);
     camera.position.set(CT.x + off.x, off.y + CT.y, CT.z + off.z);
     const look = _v.set(.5 * (1 - m), 1.8 * (1 - m), -3 + m * 1.8).applyAxisAngle(THREE.Object3D.DEFAULT_UP, YAW.a);
     camera.lookAt(CT.x + look.x, look.y + CT.y, CT.z + look.z);
@@ -721,9 +762,10 @@ function frame(now) {
   // 꾸미기: 고물 쪽 높은 곳에서 갑판을 내려다본다(이물이 화면 위). 아래 패널에 가리지 않게 화면을 위로 민다
   BUILD.k += ((BUILD.on ? 1 : 0) - BUILD.k) * Math.min(1, dt * 4); if (BUILD.k < .002) BUILD.k = 0;
   if (BUILD.k > 0) { const bk = ss01(BUILD.k), SH = ship.SH, dd = 5 + Math.max(SH.W * 1.4, SH.L + ship.H().bow + ship.H().stern) * 1.3, bx = Math.sin(S.hd), bz = Math.cos(S.hd), port = innerWidth / innerHeight < .8;
-    const cx = S.x - bx * dd * .42, cy = raft.position.y + dd * (port ? 1.25 : 1), cz = S.z - bz * dd * .42;
+    const back = port ? .42 : .64, cx = S.x - bx * dd * back, cy = raft.position.y + dd * (port ? 1.25 : .9), cz = S.z - bz * dd * back;   // 가로 화면은 조금 비스듬히: 설치물의 옆모습이 보이게
     camera.position.lerp(_w.set(cx, cy, cz), bk); const lk = _v.set(S.x + bx * .2, raft.position.y, S.z + bz * .2); camera.lookAt(lk);
     const h = innerHeight, side = innerWidth > innerHeight && innerHeight < 700; camera.setViewOffset(innerWidth, h, side ? innerWidth * .19 * bk : 0, side ? 0 : h * .15 * bk, innerWidth, h); /* 가로 화면은 패널이 오른쪽 */ } else if (camera.view && camera.view.enabled) camera.clearViewOffset();
+  buildLamp.intensity = BUILD.k * .9;   // 꾸미기 중엔 위에서 은은한 작업등: 밤에도 갑판이 보이게
   hero.mesh.visible = !VIEW.fp && !BUILD.on;
   SK.mesh.position.copy(camera.position);
   { const d = key.userData.dir; if (d) SEA.u.ldir.value.copy(d); if (d) key.position.set(CT.x + d.x * 45, Math.max(d.y * 45, 16), CT.z + d.z * 45); else key.position.set(CT.x - 25, 30, CT.z - 30); } key.target.position.set(CT.x, 0, CT.z);
@@ -750,9 +792,11 @@ function frame(now) {
   if (N.st === 'fly') f = nt < .12 ? 'wind' : nt < .3 ? 'throw' : 'follow'; else if (N.st !== 'idle') f = 'follow';
   const rowing = !onFoot && N.st === 'idle' && mode < .5, sailPose = !onFoot && N.st === 'idle' && mode >= .5;
   if (rowing) f = 'row'; else if (sailPose) f = 'sail';
+  const chopU = (performance.now() - CHOP.at) / 550; if (onFoot && F.swim && !(SV && SV.top)) f = 'swim'; else if (onFoot && chopU < 1) f = 'chop'; hero.chopU = chopU;   // 수영·벌목 모션
   hero.frame(f); hero.walk = onFoot ? F.walk : 0; hero.rowT = t;
   { const hp = hero.root.position; let want;   // 3D 후프가 바라볼 방향: 그물 던지는 곳 > 걷는 방향 > 항해 중엔 뱃머리 > 그 밖엔 카메라 쪽 3/4
     if (N.st !== 'idle') want = Math.atan2(N.to.x - hp.x, N.to.z - hp.z);
+    else if (onFoot && performance.now() - CHOP.at < 650) want = CHOP.face;   // 도끼질하는 동안은 나무를 본다
     else if (onFoot && F.walk > .3) want = Math.atan2(F.vx, F.vz);
     else if (onFoot) want = hero.heading;
     else if (mode > .5 || rowing) want = S.hd;
@@ -834,7 +878,7 @@ function frame(now) {
   for (const I of islets) if (I.lh && I.lh.on) { const lt = I.lh.big ? WRLD.litT[I.I.big - 1] : 1, a = t * .6 + I.lh.ph, dir = _v.set(Math.cos(a), -.03, Math.sin(a)); const side = I.lh.bm.userData.aim(I.lh.p, dir, camera); I.lh.bm.material.uniforms.k.value = (I.lh.big ? .6 : .45) * Math.pow(side, 1.5) * lt; I.lh.bm.material.uniforms.t.value = t; I.lh.vane.rotation.y = wa - Math.PI / 2; if (lights.length < 6 && Math.hypot(I.lh.p.x - CT.x, I.lh.p.z - CT.z) > 30) lights.push({ p: I.lh.p, c: new THREE.Color('#fff0c8'), i: .3 * lt }); }
   SEA.setLights(lights);
   { const near4 = islets.filter(I => !I.I.nol && !(I.I.ghost && !I.I.site.real)).map(I => [I, Math.hypot(I.x - CT.x, I.z - CT.z) - I.r]).filter(a => a[1] < 60).sort((a, b) => a[1] - b[1]).slice(0, 4);
-    SEA.u.isl.value.forEach((v, i) => { const e = near4[i]; if (!e) return v.set(0, 0, 0, 0); const I = e[0].I; v.set(I.x, I.z, I.R, 0); SEA.u.isp.value[i].set(I.ph[0], I.ph[1], I.ph[2], 0); });
+    SEA.u.isl.value.forEach((v, i) => { const e = near4[i]; if (!e) return v.set(0, 0, 0, 0); const I = e[0].I; v.set(I.x, I.z, I.pile ? 0 : I.R, 0); SEA.u.isp.value[i].set(I.ph[0], I.ph[1], I.ph[2], 0); });
     for (const [I, d] of near4) for (const p of I.palms) { const c = p.userData.crown; c.rotation.z = Math.sin(t * 1.1 + p.userData.ph) * .05; c.rotation.x = Math.cos(t * .9 + p.userData.ph) * .04; } }
 
   worldStep(t, dt);
@@ -848,9 +892,16 @@ function frame(now) {
   // survival: hunger and thirst tick down; empty means losing health; full health again after a faint
   if (started) { ST.food = Math.max(0, ST.food - dt * (.1 + mode * .05 + (onFoot && F.walk > .3 ? .05 : 0))); ST.water = Math.max(0, ST.water - dt * (.15 + mode * .05));
     if (ST.food <= 0 || ST.water <= 0) ST.hp = Math.max(0, ST.hp - dt * .8); else if (ST.food > 30 && ST.water > 30) ST.hp = Math.min(100, ST.hp + dt * (ship.count('cabin') && mode < .5 && (!onFoot || onRaftAt(F.x, F.z)) ? 1.5 : ship.count('tent') && mode < .5 && (!onFoot || onRaftAt(F.x, F.z)) ? .9 : .3));   // 천막이 있으면 배 위에서 쉬는 동안 더 빨리 낫는다
-    if (ST.hp <= 0) { Object.assign(ST, { food: 50, water: 50, hp: 60 }); ctrl = 'raft'; toast('기절했어요… 뗏목에서 깨어났어요'); } }
+    { const swimming = onFoot && F.swim, moving = F.walk > .3, hk = ST.food < 25 || ST.water < 25 ? .4 : 1;   // 기력: 헤엄치면 줄고(움직이면 더), 배·뭍에서 쉬면 찬다. 배고프거나 목마르면 더디게 찬다
+      if (swimming) ST.sta = Math.max(0, ST.sta - dt * (moving ? 3.5 : 1.2)); else ST.sta = Math.min(100, ST.sta + dt * (!onFoot || !moving ? 9 : 4) * hk);
+      if (swimming && ST.sta <= 0) { ST.hp = Math.max(0, ST.hp - dt * 9);   /* 기력이 바닥나면 물을 먹어 체력이 빠르게 깎인다(약 11초면 기절) */ if (!STA.low) { STA.low = true; toast('기력이 바닥났어요 · 얼른 뭍이나 배로 가요'); } } else if (ST.sta > 20) STA.low = false; }
+    if (ST.hp <= 0) { Object.assign(ST, { food: 50, water: 50, hp: 60, sta: 100 }); ctrl = 'raft'; F.swim = false; F.vx = F.vz = 0; ship.boatOut = false; STA.low = false; toast('기절했어요… 뗏목에서 깨어났어요'); }
+    for (const [k, msg] of [['food', '배가 고파요 · 가방에서 먹을 걸 꺼내요'], ['water', '목이 말라요 · 가방에서 물을 마셔요']]) { const w = STA['w' + k]; if (ST[k] < 25 && !w) { STA['w' + k] = true; toast(msg); } else if (ST[k] > 35 && w) STA['w' + k] = false; } }
+  // 벌목: 도끼질에 흔들리고, 다 베면 사람 반대쪽으로 넘어간 뒤 사라진다
+  for (const it of islets) for (const pl of it.palms) { const u = pl.userData; if (u.shake > 0 && !u.fall) { u.shake = Math.max(0, u.shake - dt); const a = Math.sin(t * 38) * u.shake * .12; pl.rotation.x = a; pl.rotation.z = a * .6; } }
+  for (let i = FELL.length - 1; i >= 0; i--) { const pl = FELL[i], f = pl.userData.fall; f.t += dt; const u = Math.min(1, f.t / 1.1), e = u * u * 1.48; pl.rotation.x = Math.cos(f.ax) * e; pl.rotation.z = -Math.sin(f.ax) * e; if (f.t > 2.4) { pl.visible = false; FELL.splice(i, 1); } }
   // crop and rain catcher
-  const compK = ship.count('compost') ? 1.3 : 1; for (const it of ship.planters) { const C = it.c; if (C.st >= 1 && C.st < 4) { C.t += dt * (it.speed || 1) * compK; if (C.t >= GROW) { C.t = 0; C.st++; } } ship.growLook(it, C.t / GROW, t); }
+  const compK = ship.count('compost') ? 1.3 : 1; for (const it of ship.planters) { const C = it.c; if (C.st >= 1 && C.st < 4) { C.t += dt * (it.speed || 1) * compK; if (C.t >= GROW) { C.t = 0; C.st++; ship.save(); if (C.st === 4) toast('감자가 다 자랐어요 · 텃밭에서 수확해요'); } } ship.growLook(it, C.t / GROW, t); }
   if (TAG.it) { TAG.ttl -= dt; const el = $('tag'); if (TAG.ttl <= 0 || !TAG.it.g.parent) { TAG.it = null; el.classList.remove('on'); }
     else { const p = TAG.it.g.localToWorld(_w.set(0, .9, 0)).project(camera); el.style.transform = `translate(${(p.x + 1) / 2 * innerWidth}px,${(1 - p.y) / 2 * innerHeight}px) translate(-50%,-100%)`; el.innerHTML = cropTxt(TAG.it); } }
   for (const it of ship.coops) { const C = it.c; if (C.feed > 0) { C.feed -= dt; C.t += dt; if (C.t > 50 && C.eggs < 3) { C.t = 0; C.eggs++; } } }
@@ -864,15 +915,15 @@ function frame(now) {
   if (ship.boatOut && ctrl === 'foot' && onRaftAt(F.x, F.z)) ship.boatOut = false;
   { const nf = ship.count('flower'); for (const it of ship.hives) { const C = it.c; if (nf && C.h < 3) { C.t += dt * Math.min(3, nf); if (C.t > 80) { C.t = 0; C.h++; } } } }
   ship.updateFx(t, dt); if (ship.ENG.on) { if (!ship.engine) ship.ENG.on = false; else { ship.ENG.burn -= dt; if (ship.ENG.burn <= 0) { if (INV.wood > 0) { INV.wood--; ship.ENG.burn = ship.count('fuel') ? 40 : 20; renderBag(); } else { ship.ENG.on = false; toast('땔감이 떨어져 기관이 멈췄어요'); } } } } if (ship.fireLit()) for (const it of ship.stills) { const C = it.c; if (C.w < 3) { C.t += dt; if (C.t > 25) { C.t = 0; C.w++; } } }
-  for (const it of ship.catchers) { const C = it.c; if (C.w < 3) { C.t += dt; if (C.t > 40) { C.t = 0; C.w++; } } }
+  for (const it of ship.catchers) { const C = it.c; if (C.w < 3) { C.t += dt * (1 + 3 * (ATM.st.rain || 0)); if (C.t > 40) { C.t = 0; C.w++; } } }
   // context button, walk button, discovery
   hudT -= dt; if (hudT < 0) { hudT = .12;
     ACT = started ? pickAction() : null; const nb = $('netbtn'), lab = ACT ? `${ACT.label}<small>${ACT.sub}</small>` : '그물<small>가까운 표류물</small>';
-    if (nb.innerHTML !== lab) nb.innerHTML = lab; nb.classList.toggle('ready', !!(ACT && ACT.ready)); nb.classList.toggle('off', !!(ACT && !ACT.run));
+    if (nb.innerHTML !== lab) nb.innerHTML = lab; nb.classList.toggle('ready', !!(ACT && ACT.ready)); nb.classList.toggle('off', !!(ACT && !ACT.run)); nb.classList.toggle('fire', !!(ACT && ACT.fire));
     const wb = $('walkbtn'), wl = ctrl === 'raft' ? '내려서 걷기' : '뗏목 조종', show = ctrl === 'raft' ? mode < .2 : onRaftAt(F.x, F.z);
     if (wb.textContent !== wl) wb.textContent = wl; wb.classList.toggle('hide', !show); $('sailbtn').classList.toggle('hide', ctrl === 'foot');
     { const el = $('b-hull'); el.style.width = ship.SH.hp + '%'; el.parentNode.parentNode.classList.toggle('low', ship.SH.hp < 30); }
-    for (const k of ['food', 'water', 'hp']) { const el = $('b-' + k); el.style.width = ST[k] + '%'; el.parentNode.classList.toggle('low', ST[k] < 25); }
+    for (const k of ['food', 'water', 'hp', 'sta']) { const el = $('b-' + k); el.style.width = ST[k] + '%'; el.parentNode.classList.toggle('low', ST[k] < 25); }
     for (const I of islets) { const key2 = I.I.cx + ':' + I.I.cz; if (!I.I.site && !discovered.has(key2) && Math.hypot(I.x - CT.x, I.z - CT.z) < I.r + (ship.count('lookout') ? 70 : 22)) { discovered.add(key2); toast('새 섬 발견 · ' + I.I.name); } } }
   mapT -= dt; if (mapT < 0) { reveal(); drawMap(t); mapT = mapBig ? .05 : .15; }
   if (INTRO && INTRO.active) INTRO.post(camera, S);
@@ -908,7 +959,7 @@ function reveal() {
 const cellSeen = (x, z) => seen.has(Math.floor(x / MAPC) + ':' + Math.floor(z / MAPC));
 function drawMap(t) {
   const S = focus(), W = mapBig ? Math.min(640, innerWidth) : 96, HH = mapBig ? Math.round(Math.min(640, innerWidth) * innerHeight / innerWidth) : 96, mpp = mapBig ? mapS : 1.5, g = mctx, RS = window.__raft, CX = mapBig ? mapC.x : S.x, CZ = mapBig ? mapC.z : S.z;
-  const vis = (x, z) => { if (!mapBig) return cellSeen(x, z); if (Math.hypot(x - WRLD.C.x, z - WRLD.C.z) > WRLD.RW) return false; const k = zoneIdx(x, z); return (k === 7 ? WRLD.lit.size >= 7 : WRLD.lit.has(k)) || Math.hypot(x - S.x, z - S.z) < 160; };
+  const vis = (x, z) => { if (!mapBig) return cellSeen(x, z); if (Math.hypot(x - WRLD.C.x, z - WRLD.C.z) > WRLD.RW) return false; const k = zoneIdx(x, z); return (k === 7 ? WRLD.lit.size >= 7 : WRLD.lit.has(k)) || cellSeen(x, z) || Math.hypot(x - S.x, z - S.z) < 160; };
   if (mapEl.width !== W || mapEl.height !== HH) { mapEl.width = W; mapEl.height = HH; }
   const X = x => Math.round((x - CX) / mpp + W / 2), Y = z => Math.round((z - CZ) / mpp + HH / 2), half = Math.max(W, HH) / 2 * mpp;
   g.fillStyle = '#0a0818'; g.fillRect(0, 0, W, HH);
@@ -923,6 +974,7 @@ function drawMap(t) {
   const c0 = Math.floor((CX - half) / CH) - 1, c1 = Math.floor((CX + half) / CH) + 1, d0 = Math.floor((CZ - half) / CH) - 1, d1 = Math.floor((CZ + half) / CH) + 1;
   for (let a = c0; a <= c1; a++) for (let b = d0; b <= d1; b++) { const I = isleAt(a, b); if (!I || I.nol || (I.ghost && !I.site.real) || (I.sunk && (I.lift || 0) < .3)) continue; const known = vis(I.x, I.z), lhk = I.lh && lhSeen.has(a + ':' + b) && (!mapBig || known || I.big);
     if (known && mapBig && mpp > 8) { g.fillStyle = I.goal ? '#9ad87a' : I.type === 'rocky' ? '#8a80a0' : I.type === 'atoll' ? '#d8c090' : '#5a9a50'; const x = X(I.x), y = Y(I.z), r = I.goal ? 3 : 1; g.fillRect(x - r, y - r, 2 * r + 1, 2 * r + 1); }
+    else if (known && I.pile) { for (const [pad, col] of [[2.5, '#3a3a6e'], [0, '#6a5a58']]) { g.fillStyle = col; for (const p of I.pile.list) { if (p.step) continue; const r = (p.ro || p.r || Math.max(p.w || 0, p.d || 0, p.L || 0) / 2 || 3) + pad, x = X(I.x + p.x), y = Y(I.z + p.z), rr = Math.max(1, r / mpp); g.beginPath(); g.arc(x, y, rr, 0, 6.283); g.fill(); } } }   // 등대섬: 구조물 더미 윤곽
     else if (known) { for (const [k, col] of [[I.R * 1.3, '#3a3a6e'], [I.R, '#c8aa82'], [I.R * (1 - I.bw), I.type === 'rocky' ? '#5a5068' : '#3e6e3e'], [I.R * .45, I.type === 'rocky' ? '#6e6480' : '#4e8448']]) { g.fillStyle = col; g.beginPath();
         for (let i = 0; i <= 24; i++) { const an = i / 24 * 6.283, rr = k * prof(I, an); const x = X(I.x + Math.cos(an) * rr), y = Y(I.z + Math.sin(an) * rr); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.fill(); } }
     if (lhk || (known && I.lh)) { const x = X(I.x), y = Y(I.z), pu = .5 + .5 * Math.sin(t * 3), ba = t * .6 + h2(a, b, 19) * 6;
@@ -946,6 +998,7 @@ function drawMap(t) {
   const DC = { plank: '#c09a5c', crate: '#8c6034', barrel: '#9a9aa8' };
   for (const it of items) if (it.alive && cellSeen(it.m.position.x, it.m.position.z)) { g.fillStyle = DC[it.type]; g.fillRect(X(it.m.position.x) - 1, Y(it.m.position.z) - 1, 2, 2); }
   SITE.drawMap(g, X, Y, mpp, mapBig, t);
+  PIR.drawMap(g, X, Y, mpp, mapBig, t);
   // where you started
   { const x = X(0), y = Y(0); if (x > -4 && x < W + 4 && y > -4 && y < W + 4) { g.fillStyle = '#ff6a5a'; for (let i = -2; i <= 2; i++) { g.fillRect(x + i, y + i, 1, 1); g.fillRect(x + i, y - i, 1, 1); } } }
   // what the camera looks at, then the raft as an arrow
@@ -1003,6 +1056,7 @@ function lightLH(I) {
   for (const it of islets) if (it.I === I) setLit(it.lh, true);
   sfx.burst(.9, 160, 900, 1.4); sfx.ding();
   toast(WRLD.lit.size >= 7 ? '일곱 빛이 모두 켜졌어요. 바닷물이 물러나며 신의 영토가 드러나요' : LH_NAME[i] + '이 켜졌어요 · ' + WRLD.lit.size + '/7');
+  PROG.onLit(i);
 }
 window.__light = i => { const L = WRLD.lh[i]; lightLH(isleAt(Math.floor(L.x / CH), Math.floor(L.z / CH))); };   // debug / cheat hook
 // the raft meets the gates and the edge of the world
@@ -1042,7 +1096,7 @@ function worldStep(t, dt) {
   mixc(ZN.sky, P.sky); mixc(ZN.sea, P.sea); SEA.u.sw.value += ((P.swell ?? .6) * (1 - kk * .35) - SEA.u.sw.value) * ra;   // 해역마다 너울 높이 (잔잔한 바다는 완만하게)
   ZN.fog += (P.fog + (1 - P.fog) * kk + e * 1.3 - ZN.fog) * ra; ZN.sun += (P.sun + (1 - P.sun) * kk - e * .35 - ZN.sun) * ra;
   const st = P.storm * (1 - kk), pw = a => { const u = (t * .16 + a) % 1; return Math.pow(Math.max(0, 1 - u * 16), 2); };
-  ZN.flash = Math.max(st * (pw(0) + pw(.43) * .7) * (.75 + .25 * Math.sin(t * 70)), litBurst * litBurst * .5);
+  ZN.storm += (st - ZN.storm) * ra; ZN.flash = Math.max(st * (pw(0) + pw(.43) * .7) * (.75 + .25 * Math.sin(t * 70)), litBurst * litBurst * .5);
   // the sea you are in
   const zi = zoneIdx(f.x, f.z); if (zi !== zoneNow) { if (zoneNow >= 0 && started) toast('— ' + ZONE_NAME[zi] + ' —'); zoneNow = zi; $('zn').textContent = ZONE_NAME[zi]; }
   // islands rise as the water is pushed back; drowned islets come up
@@ -1057,15 +1111,22 @@ function worldStep(t, dt) {
     $('nxt').textContent = (nx >= 0 ? LH_NAME[nx] : '신의 영토') + ' · ' + (d > 950 ? (d / 1000).toFixed(1) + 'km' : Math.round(d / 50) * 50 + 'm');
     $('dots').innerHTML = WRLD.lh.map((_, i) => `<b class="${WRLD.lit.has(i) ? 'on' : ''}"></b>`).join('') + `<span>${WRLD.lit.size}/7</span>`; }
   SITE.tick(t, dt);
+  PIR.tick(t, dt);
   if (!ended && WRLD.lit.size >= 7 && Math.hypot(S.x - WRLD.goal.x, S.z - WRLD.goal.z) < WRLD.goal.R + 28) endGame();
 }
-function endGame() { ended = true; const d = document.createElement('div'); d.id = 'endcard';
+function endGame() { ended = true; if (!PROG.seenEnding()) PROG.ending(); }
+function endGameOld() { const d = document.createElement('div'); d.id = 'endcard';
   d.innerHTML = '<div><h2>신의 영토</h2><p>일곱 빛이 모두 켜지고, 바닷물이 물러났어요.</p><p>이 배는 마침내 잠들어 있던 땅에 닿았어요.</p><button>더 둘러보기</button></div>'; document.body.appendChild(d); d.querySelector('button').onclick = () => d.remove(); sfx.ding(); }
 
 { $('seedtxt').textContent = '시드 ' + WRLD.seed; const go = sd => { try { localStorage.setItem('drift-world', JSON.stringify({ seed: sd, lit: [] })); } catch (e) {} location.search = '?seed=' + sd + (location.search.includes('skipintro') ? '&skipintro' : ''); };
   $('seedgo').onclick = () => { const v = parseInt($('seedin').value, 10); if (!isNaN(v)) go(v); }; $('seednew').onclick = () => go(1 + Math.floor(Math.random() * 99998)); }
 // —— Lighthouse survey (register the surrounding chart): climb to the gallery, a brush paints the map ——
 const SURVEY_R = 420, charted = new Set(); let SV = null, SVZ = 1;
+// 진행 흐름(prog.js): 등대 공물·쉼터·빛길·점등 기록·지도 목표·엔딩·이어하기 저장
+const PROG = createProg({ INV, INAME, ST, S, F, ship, ATM, toast, sfx, renderBag: () => renderBag(), fadeDo, seen, lhSeen, discovered, charted, MAPC,
+  started: () => started, raft: () => S, light: I => lightLH(I), setCam: (x, z) => { CT.x = x; CT.z = z; },
+  teleport: (x, z, hd) => { ctrl = 'raft'; S.x = x; S.z = z; S.hd = hd; S.vx = S.vz = 0; F.x = x; F.z = z; F.vx = F.vz = 0; F.swim = false; CT.x = x; CT.z = z; ship.boatOut = false; } });
+window.__PROG = PROG;
 function lhDoor(I) { const a = I.lp.a, tx = I.x + I.lp.x, tz = I.z + I.lp.z; return { x: tx + Math.cos(a) * 2.75, z: tz + Math.sin(a) * 2.75, tx, tz, a }; }
 function startSurvey(I) { if (SV) return; SV = { I, t0: null, top: false, ph: 'up' }; setMap(false); sfx.whoosh(); }
 const fadeEl = $('fade'), svEl = $('survey'), svc = $('svc'), svx = svc.getContext('2d'), svcap = $('svcap');

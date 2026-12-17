@@ -126,9 +126,28 @@ export function createIntro(ctx) {
       cam(u) { camera.position.set(lerp(-180, -120, u / 6), lerp(20, 60, u / 6), lerp(-250, -140, u / 6)); camera.lookAt(150, 70, -1000); } };
     // 9. 대기권
     const entryG = new THREE.Group(); lightRig(entryG, .5);
-    const limb = new THREE.Mesh(new THREE.SphereGeometry(5000, 96, 48), new THREE.ShaderMaterial({ vertexShader: 'varying vec3 vN, vV; void main(){ vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }', fragmentShader: 'varying vec3 vN, vV; void main(){ float r = pow(1. - abs(dot(vN, vV)), 3.2); vec3 c = mix(vec3(.04,.02,.07), vec3(1.,.4,.1), r); gl_FragColor = vec4(c, 1.); }' })); limb.position.set(0, -4940, -500); entryG.add(limb);
-    const atmo = new THREE.Mesh(new THREE.SphereGeometry(5090, 96, 48), atmoM('#ff8a3a', 1.3)); atmo.position.copy(limb.position); entryG.add(atmo);
-    const atmo2 = new THREE.Mesh(new THREE.SphereGeometry(5200, 96, 48), atmoM('#ffc880', .55)); atmo2.position.copy(limb.position); entryG.add(atmo2);
+    // the sea planet below: a deep ocean under spiralling cloud bands, lit from the sun's side, a thin blue sky at the limb and the warm glow of the burn on top
+    const limbM = new THREE.ShaderMaterial({ uniforms: { sunW: { value: V(-420, 420, 160).normalize() } },
+      vertexShader: 'varying vec3 vN, vV, vP; void main(){ vP = normalize(position); vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: `varying vec3 vN, vV, vP; uniform vec3 sunW;
+        float h(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(mix(h(i), h(i+vec3(1,0,0)), f.x), mix(h(i+vec3(0,1,0)), h(i+vec3(1,1,0)), f.x), f.y), mix(mix(h(i+vec3(0,0,1)), h(i+vec3(1,0,1)), f.x), mix(h(i+vec3(0,1,1)), h(i+vec3(1,1,1)), f.x), f.y), f.z); }
+        float fbm(vec3 p){ float a = 0., w = .5; for (int i = 0; i < 6; i++) { a += n(p) * w; p = p * 2.03 + 1.7; w *= .5; } return a; }
+        void main(){ vec3 p = vP; float lat = p.y;
+          vec3 q = p * 26.; q.xz += vec2(sin(lat * 40.), cos(lat * 34.)) * .8;                 // banded, swirled weather
+          float cl = fbm(q + fbm(q * .7) * 1.6); cl = smoothstep(.6, .8, cl) * .9; cl = floor(cl * 5. + .5) / 5.;
+          float deep = fbm(p * 60.); vec3 sea = mix(vec3(.012, .05, .13), vec3(.03, .13, .28), deep);
+          float L = clamp(dot(normalize(vP), sunW) * 1.4 + .25, 0., 1.);
+          vec3 c = mix(sea * (.35 + .65 * L), vec3(.7, .75, .82) * (.2 + .6 * L), cl);
+          float sp = pow(max(dot(reflect(-normalize(vV), normalize(vN)), normalize(vec3(-.35, .6, .7))), 0.), 40.) * (1. - cl);   // sun glint on open water
+          c += vec3(1., .85, .6) * sp * .5;
+          float r = pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.6);
+          c = mix(c, vec3(.25, .48, .9), r * .55);                                                  // air at the limb
+          c += vec3(1., .42, .12) * pow(r, 5.) * .9;                                                // the burn lights the upper air
+          gl_FragColor = vec4(c, 1.); }` });
+    const limb = new THREE.Mesh(new THREE.SphereGeometry(5000, 128, 64), limbM); limb.position.set(0, -4940, -500); entryG.add(limb);
+    const atmo = new THREE.Mesh(new THREE.SphereGeometry(5090, 96, 48), atmoM('#4a8cff', .5)); atmo.position.copy(limb.position); entryG.add(atmo);
+    const atmo2 = new THREE.Mesh(new THREE.SphereGeometry(5200, 96, 48), atmoM('#ffa060', .22)); atmo2.position.copy(limb.position); entryG.add(atmo2);
     const fireL = new THREE.PointLight('#ff8a40', 4000, 900, 1.5); entryG.add(fireL);
     const PIECE = i => ({ v: V(46 + i * 7, -14 - (i % 3) * 8 - i * 2, (i - 3) * 9), w: V((h2(i, 1, 4) - .5) * .5, (h2(i, 2, 4) - .5) * .4, (h2(i, 3, 4) - .5) * .7) });
     const pieces = [0, 1, 2, 3, 4, 5, 6].map(PIECE); const base = [];
@@ -213,12 +232,25 @@ export function createIntro(ctx) {
     const TARGETS = [0, 1, 2, 3, 4, 5, 6].map(i => V(-64 + i * 21 + (h2(i, 1, 6) - .5) * 12, 0, -70 - (i % 3) * 22 - h2(i, 2, 6) * 24));
     const IMP = i => .9 + i * .38 + h2(i, 4, 6) * .15;
     const meteors = particles(7 * 40, (n, t, o) => { const i = n / 40 | 0, a = (n % 40) / 40, ti = IMP(i), u = I.splashU ?? 0, tau = u - a * .28, k = ti - tau; if (k < 0 || k > 1.0) { o.a = 0; return; } const p = TARGETS[i]; o.x = p.x + k * 70 + (h2(n, 1) - .5) * 1.2; o.y = k * 150; o.z = p.z - k * 12; o.a = (1 - a) * .9; o.s = 5.5 * (1 - a * .5); o.r = 1; o.g = .6 - a * .45; o.b = .12; }, { scale: 1.6 });
-    const cols = particles(7 * 160, (n, t, o) => { const i = n / 160 | 0, j = n % 160, ti = IMP(i), k = (I.splashU ?? 0) - ti; if (k < 0 || k > 5) { o.a = 0; return; } const p = TARGETS[i], r = h2(j, 1, i), th = h2(j, 2, i) * 6.28, up = Math.min(1, k / .9), h = 26 * up * (1 - Math.min(1, Math.max(0, k - 1.2) / 3.6)) * (.4 + r * .8), sp = (r * 5 + 1) * up; o.x = p.x + Math.cos(th) * sp * (.3 + (1 - r) * .7) * (1 + k * .4); o.y = Math.max(.3, h - Math.max(0, k - 1.6) * Math.max(0, k - 1.6) * r * 3); o.z = p.z + Math.sin(th) * sp * .6 * (1 + k * .4); o.a = (1 - k / 5) * .95; o.s = 2.4 + r * 3.2; o.r = .8; o.g = .88; o.b = .98; }, { scale: 1.5, soft: 0, blend: THREE.NormalBlending });
+    const cols = particles(7 * 160, (n, t, o) => { const i = n / 160 | 0, j = n % 160, ti = IMP(i), k = (I.splashU ?? 0) - ti; if (k < 0 || k > 5) { o.a = 0; return; } const p = TARGETS[i], r = h2(j, 1, i), th = h2(j, 2, i) * 6.28, up = Math.min(1, k / .9), h = 26 * up * (1 - Math.min(1, Math.max(0, k - 1.2) / 3.6)) * (.4 + r * .8), sp = (r * 5 + 1) * up; o.x = p.x + Math.cos(th) * sp * (.3 + (1 - r) * .7) * (1 + k * .4); o.y = Math.max(.3, h - Math.max(0, k - 1.6) * Math.max(0, k - 1.6) * r * 3); o.z = p.z + Math.sin(th) * sp * .6 * (1 + k * .4); o.a = (1 - k / 5) * .8; o.s = 3 + r * 4.4 + k * 1.2; const sh = .72 + .28 * Math.min(1, o.y / 20); o.r = .78 * sh; o.g = .84 * sh; o.b = .94 * sh; }, { scale: 1.5, soft: 1, blend: THREE.NormalBlending });
     seaFx.add(meteors, cols); seaFx.userData = { meteors, cols };
     // 잔해와 등대
     wreckG = new THREE.Group(); mainScene.add(wreckG);
-    const wm = new THREE.MeshBasicMaterial({ color: '#0e0b20' }), wl = new THREE.MeshBasicMaterial({ color: '#ffb450' });
-    [[-60, -150, 26, 14, 36], [-14, -190, 44, 22, 20], [34, -170, 20, 18, 30], [86, -210, 54, 16, 22], [-100, -230, 30, 12, 26], [20, -260, 70, 26, 18]].forEach(([x, z, w, h, d], i) => { const g = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wm); b.position.y = h / 2 - 2; b.rotation.z = (h2(i, 1, 8) - .5) * .25; g.add(b); for (let k = 0; k < 6; k++) { const q = new THREE.Mesh(new THREE.PlaneGeometry(.9, .6), wl); q.position.set(-w / 2 + 3 + h2(k, i, 3) * (w - 6), 2 + h2(k, i, 4) * (h - 4), d / 2 + .1); g.add(q); } g.position.set(x, 0, z); wreckG.add(g); });
+    const wm = new THREE.MeshBasicMaterial({ color: '#0e0b20' });
+    // the real hull modules of the 여명호, broken off, tilted and half drowned on the horizon; some cabin windows still lit, fires at the waterline, smoke
+    const SLOTS = [[-60, -150, 30, 0, .5], [-14, -190, 46, 2, -.4], [34, -170, 26, 4, .7], [86, -210, 54, 1, -.6], [-100, -230, 32, 5, .3], [20, -260, 64, 6, -.2]], tops = [], bb = new THREE.Box3(), cc = new THREE.Vector3(), sz = new THREE.Vector3();
+    SLOTS.forEach(([x, z, w, mi, tilt], i) => { const src = I.mods && I.mods[mi]; const pv = new THREE.Group();
+      if (src) { const c = src.clone(true); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); c.scale.setScalar(1); c.updateMatrixWorld(true); bb.setFromObject(c); bb.getCenter(cc); bb.getSize(sz);
+        c.traverse(o => { if (!o.isMesh) return; if (o.material && o.material.isMeshStandardMaterial) { const m2 = o.material.clone(); m2.color.multiplyScalar(.42); m2.envMapIntensity = .15; m2.fog = true; o.material = m2; } else if (o.material && o.material.isMeshBasicMaterial) { o.visible = h2(i, o.id, 5) > .5; } else if (o.material && o.material.isShaderMaterial) o.visible = false; o.castShadow = false; });
+        c.position.copy(cc).multiplyScalar(-1); pv.add(c); const k = w / Math.max(sz.x, sz.y, sz.z); pv.scale.setScalar(k);
+        pv.rotation.set((h2(i, 2, 8) - .5) * .5, h2(i, 3, 8) * 6.28, tilt); pv.position.set(x, -Math.min(sz.y, sz.z) * k * .18, z); tops.push(V(x, Math.max(2, sz.y * k * .3), z)); }
+      else { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 14, w * .5), wm); pv.add(b); pv.position.set(x, 5, z); tops.push(V(x, 10, z)); }
+      wreckG.add(pv);
+      for (let f = 0; f < 3; f++) { const g = glow(f ? '#ff7a2a' : '#ffb050', (f ? 7 : 12) * (.7 + h2(i, f, 4) * .6), f ? 1.2 : 1.6); g.position.set(x + (h2(i, f, 6) - .5) * w * .6, 1 + f * 1.5, z + (h2(i, f, 7) - .5) * 6 + 4); g.userData.ph = h2(i, f, 9) * 9; wreckG.add(g); (wreckG.userData.fires || (wreckG.userData.fires = [])).push(g); } });
+    const smoke = particles(6 * 90, (n, t, o) => { const i = n / 90 | 0, j = n % 90, T0 = tops[i]; const age = ((t * .045 + h2(j, i, 3)) % 1); if (!T0 || (I.splashU ?? 0) < IMP(i % 7) + .6) { o.a = 0; return; }
+      o.x = T0.x + age * 70 + (h2(j, 1, i) - .5) * (4 + age * 20) + Math.sin(t * .3 + j) * 2; o.y = T0.y + age * 46; o.z = T0.z - age * 10 + (h2(j, 2, i) - .5) * (4 + age * 14);
+      o.a = Math.min(1, age * 8) * (1 - age) * (1 - age) * .5; o.s = 3 + age * 15; const g = .09 + .06 * (1 - age); o.r = g * 1.1; o.g = g; o.b = g * 1.25; }, { scale: 1.5, soft: 1, blend: THREE.NormalBlending });
+    smoke.renderOrder = 4; wreckG.add(smoke); wreckG.userData.smoke = smoke;
     lighthouse = new THREE.Group(); const tw = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 2.2, 30, 8), wm); tw.position.y = 14; lighthouse.add(tw); const lp = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.6, 2.6), new THREE.MeshBasicMaterial({ color: '#ffd890' })); lp.position.y = 30.5; lighthouse.add(lp); const lg = glow('#ffc070', 22, 1.2); lg.position.y = 30.5; lighthouse.add(lg);
     const bm = beamCard(120, .6, 14, '#ffc070', { k: .9, fall: 1.2 }); lighthouse.add(bm); lighthouse.userData.bm = bm; lighthouse.position.set(-48, -2, -240); wreckG.add(lighthouse);
   }
@@ -316,7 +348,7 @@ export function createIntro(ctx) {
   // 본 씬 장면: 게임이 이번 프레임의 월드를 갱신한 직후
   I.post = function (cam, S) {
     const t = I.t; if (!seaFx) return;
-    const ud = seaFx.userData; const splash = t >= T.splash && t < T.dawn; seaFx.visible = t < T.dawn + 1; ud.meteors.userData.update(t); ud.cols.userData.update(t); wreckG.visible = t >= T.splash - 1;
+    const ud = seaFx.userData; const splash = t >= T.splash && t < T.dawn; seaFx.visible = t < T.dawn + 1; ud.meteors.userData.update(t); ud.cols.userData.update(t); wreckG.visible = t >= T.splash - 1; if (wreckG.userData.smoke) wreckG.userData.smoke.userData.update(t); (wreckG.userData.fires || []).forEach(g => { const k = .75 + .25 * Math.sin(t * 9 + g.userData.ph) * Math.sin(t * 5.3 + g.userData.ph * 2); g.material.opacity = k; });
     const lh = lighthouse, a = t * .55; lh.userData.bm.userData.aim(V(lh.position.x, 32, lh.position.z), V(Math.cos(a), -.02, Math.sin(a)), cam);
     if (t < T.dawn) { cam.position.set(S.x, 2.6, S.z - 6); cam.lookAt(S.x - 10 + (t - T.splash) * .5, 7 + Math.sin(t * .4) * .3, S.z - 160); cam.fov = innerWidth / innerHeight < .8 ? 56 : 42; cam.updateProjectionMatrix(); }
     else { const u = t - T.dawn, k = eio(seg(u, 1.0, 5.2)), blend = ss(seg(u, 5.6, 7.6)); const A = V(S.x, lerp(15, 6, k), S.z + lerp(12, 15, k)), tgtA = V(S.x - 6 * (1 - k), lerp(8, 1.4, k), S.z - lerp(200, 6, k * k));

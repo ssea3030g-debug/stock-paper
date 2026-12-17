@@ -166,7 +166,7 @@ export function createShip(o) {
       const p = mesh(new THREE.BoxGeometry(.03, .34, .44), plateM); p.position.set(x0 + sd * ((w0 + w1) / 2 + .015), .02 + H.deckY * .3, z + .23); p.rotation.y = Math.atan2(sd * (w1 - w0), .46); p.rotation.z = -sd * .12; g.add(p);
       for (const dy of [-.13, .13]) for (const dz of [-.18, .18]) { const r = mesh(new THREE.SphereGeometry(.014, 4, 3), plateM); r.position.set(sd * .02, dy, dz); p.add(r); } }
     return g; }
-  const ironHullM = (() => { const P = new PX(48, 32), R = ramp(['#1a1c20', '#2a2d32', '#3c4046', '#50555c', '#666c74'], .25);
+  const ironHullM = (() => { const P = new PX(48, 32), R = ramp(['#1e2228', '#30353c', '#454b53', '#5d646d', '#7a838d'], .25);
     P.fill((x, y) => { const px = (x + (Math.floor(y / 8) % 2) * 12) % 24, py = y % 8, g = (h2(Math.floor((x + (Math.floor(y / 8) % 2) * 12) / 24), y >> 3, 61) - .5) * .25 + (h2(x, y, 62) - .5) * .08;
       if (py === 7 || px === 0) return R(.12, x, y); if ((py === 1 || py === 6) && px % 3 === 1) return R(.85, x, y); if (py === 0) return R(.7 + g, x, y); return R(.45 + g, x, y); });
     return new THREE.MeshStandardMaterial({ map: texOf(P.done(), { repeat: [1, 1] }), vertexColors: true, roughness: .5, metalness: .55, side: THREE.DoubleSide }); })();
@@ -214,6 +214,13 @@ export function createShip(o) {
         const rg = mesh(new THREE.TorusGeometry(.075, .015, 4, 12), copperM); rg.position.copy(pt.position); rg.rotation.y = sd * Math.PI / 2; g.add(rg); }
       g.add(tube([[0, bot(hd) + .02, hd], [0, bot(zb - .3), zb - .3], [0, top(zb) + .05, zb + .02]], .05, plateM));
       for (const sd of [-1, 1]) { const ah = mesh(new THREE.TorusGeometry(.09, .025, 5, 10).rotateY(Math.PI / 2), castM); ah.position.set(sd * (hwf(zb - .6) + .02), top(zb - .6) - .2, zb - .6); g.add(ah); }
+      { // 고물 쪽 굴뚝: 비스듬히 누운 검은 원통에 붉은 띠, 위는 테를 두른 입. 갑판 격자 뒤(고물 돌출부)에 세워 설치물과 겹치지 않게
+        const fz = -hd - H.stern * .5, fy = dY + .1, sootM = new THREE.MeshStandardMaterial({ color: '#202226', roughness: .7, metalness: .3 }), bandM = new THREE.MeshStandardMaterial({ color: '#9a2a1e', roughness: .6, metalness: .2 }), fn = new THREE.Group();
+        fn.position.set(0, fy, fz); fn.rotation.x = -.12; g.add(fn);
+        fn.add(mesh(new THREE.CylinderGeometry(.25, .28, 2.2, 14).translate(0, 1.1, 0), sootM)); fn.add(mesh(new THREE.CylinderGeometry(.255, .255, .32, 14).translate(0, 1.8, 0), bandM));
+        fn.add(mesh(new THREE.TorusGeometry(.25, .035, 5, 14).rotateX(Math.PI / 2).translate(0, 2.2, 0), plateM)); fn.add(mesh(new THREE.CylinderGeometry(.3, .32, .12, 14).translate(0, .06, 0), plateM));
+        const inner = new THREE.Mesh(new THREE.CircleGeometry(.23, 12).rotateX(-Math.PI / 2).translate(0, 2.16, 0), new THREE.MeshBasicMaterial({ color: '#050505' })); fn.add(inner);
+        for (const sd of [-1, 1]) g.add(tube([[0, fy + 1.9, fz - .18], [sd * (hwf(fz - .2) * .95), top(fz - .2) + .02, fz - .2]], .008, ropeM)); }   // 굴뚝 버팀줄
     } else if (T === 'keel') {   // 겹친 판자 선체, 날렵한 이물, 고물판, 물밑은 붉은 갈색 칠, 용골 지느러미와 뱃머리 기움돛대
       const hw = W / 2 + .1, hwf = taper(hw, -hd + .4, hd - .6, zs, zb, { bp: 1.7, bq: .62, tk: .7, sp: 1.6 }), top = z => dY + .42 + .55 * Math.pow(Math.max(0, (z - hd + .6) / (H.bow + .6)), 2.1) + .18 * Math.pow(Math.max(0, (-hd - z) / H.stern), 2), bot = z => -.82 + (z > hd - 1 ? (top(z) - .15 + .82) * Math.pow((z - hd + 1) / (H.bow + 1), 2.4) : 0) + (z < -hd ? .25 * (-hd - z) / H.stern : 0);
       g.add(loft({ hw: hwf, top, bot, zs, zb, n: 1.55, NV: 14, tint: [.5, .22, .16] })); for (const sd of [-1, 1]) { g.add(rail(hwf, top, zs + .01, zb - .03, sd, .02, .05)); g.add(rail(z => hwf(z) * 1.01, z => top(z) - .2, zs + .05, zb - .15, sd, 0, .03, deckM[2])); }
@@ -645,10 +652,18 @@ export function createShip(o) {
   const gridM = new THREE.LineBasicMaterial({ color: '#ffe2a8', transparent: true, opacity: .55, depthTest: false });
   const hiM = new THREE.MeshBasicMaterial({ color: '#7ad06a', transparent: true, opacity: .35, depthWrite: false, depthTest: false });
   const hi = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), hiM); hi.renderOrder = 9; hi.visible = false; raft.add(hi);
-  api.showGrid = on => { gridG.visible = on; hi.visible = false; if (!on) return; clear(gridG); const pts = [], hw = SH.W / 2, hd = SH.L / 2;
-    for (let i = 0; i <= SH.W; i++) pts.push(i - hw, .2, -hd, i - hw, .2, hd); for (let j = 0; j <= SH.L; j++) pts.push(-hw, .2, j - hd, hw, .2, j - hd);
+  // 격자·강조는 갑판 높이(deckY) 위에 깐다: 높은 선체에서 비스듬히 볼 때 칸이 어긋나지 않게
+  const spotG = new THREE.Group(); raft.add(spotG); spotG.visible = false;
+  const spotM = new THREE.MeshBasicMaterial({ color: '#8ae07a', transparent: true, opacity: .26, depthWrite: false, depthTest: false }), spotGeo = new THREE.PlaneGeometry(.86, .86).rotateX(-Math.PI / 2);
+  api.showGrid = on => { gridG.visible = on; hi.visible = false; spotG.visible = false; if (!on) return; clear(gridG); const pts = [], hw = SH.W / 2, hd = SH.L / 2, gy = HULLS[SH.hull].deckY + .2;
+    for (let i = 0; i <= SH.W; i++) pts.push(i - hw, gy, -hd, i - hw, gy, hd); for (let j = 0; j <= SH.L; j++) pts.push(-hw, gy, j - hd, hw, gy, j - hd);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); const ls = new THREE.LineSegments(g, gridM); ls.renderOrder = 8; gridG.add(ls); };
-  api.highlight = (it, col) => { if (!it) { hi.visible = false; return; } const [w, d] = dims(it); hi.visible = true; hi.scale.set(w - .06, 1, d - .06); hi.position.set(api.cellX(it.i) - (w - 1) / 2, .21, api.cellZ(it.j) - (d - 1) / 2); hiM.color.set(col); };
+  api.highlight = (it, col) => { if (!it) { hi.visible = false; return; } const [w, d] = dims(it); hi.visible = true; hi.scale.set(w - .06, 1, d - .06); hi.position.set(api.cellX(it.i) - (w - 1) / 2, HULLS[SH.hull].deckY + .21, api.cellZ(it.j) - (d - 1) / 2); hiM.color.set(col); };
+  // 고른 설치물을 놓을 수 있는 칸을 옅은 초록으로 칠한다. 칸 수를 돌려준다(0이면 빈자리가 없음)
+  api.spots = (t, skip) => { clear(spotG); spotG.visible = false; if (!t) return 0; const def = ITEMS[t], ok = new Set(), gy = HULLS[SH.hull].deckY + .19;
+    for (let j = 0; j < SH.L; j++) for (let i = 0; i < SH.W; i++) for (const r of def.rot ? [0, 1] : [0]) { const c = { t, i, j, r }; if (api.fits(c, skip)) continue; const [w, d] = dims(c); for (let a = 0; a < w; a++) for (let b = 0; b < d; b++) ok.add((i + a) + ',' + (j + b)); }
+    for (const k of ok) { const [i, j] = k.split(',').map(Number), q = new THREE.Mesh(spotGeo, spotM); q.userData.keepGeo = true; q.renderOrder = 8; q.position.set(api.cellX(i), gy, api.cellZ(j)); spotG.add(q); }
+    spotG.visible = ok.size > 0; return ok.size; };
   api.cellOf = (lx, lz) => ({ i: Math.floor(SH.W / 2 - lx), j: Math.floor(SH.L / 2 - lz) });
 
   // 돛: 내리면 사라지고 올리면 갑판에서 솟아 바람을 받는다

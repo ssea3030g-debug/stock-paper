@@ -8,6 +8,7 @@ import { PX, ramp, hex, h2, fbm, texOf, cobbles, glow } from './px.js';
 import { worldUV, mat, house } from './kit.js';
 import { beamCard } from './fx.js';
 import { W, lmAt, nearLM, zoneIdx, zoneOfIsle, inWorld, LIGHT_R } from './world.js';
+import { makePile, pileAt, pileTop, buildPile, buildTower } from './piles.js';
 import { dressSite, seaSite, siteHeight, isClearOf, deckH } from './sites.js';
 
 export const CH = 80;
@@ -33,43 +34,49 @@ export function isleAt(cx, cz) {
       hx: (hs(cx, cz, 16) - .5) * R * .5, hz: (hs(cx, cz, 17) - .5) * R * .5, ph: [hs(cx, cz, 31) * 6.283, hs(cx, cz, 32) * 6.283, hs(cx, cz, 33) * 6.283],
       name: LM ? LM.name : SI ? SI.name : lh ? nm + ' 등대섬' : nm + NAME_B[Math.floor(hs(cx, cz, 35) * NAME_B.length)] };
     if (LM) { if (LM.goal) { I.goal = true; I.sunk = true; I.dz = -(I.H * 1.6 + .9); } else I.big = LM.i + 1; I.part = LM.part; }
+    if (LM && !LM.goal) { I.pile = makePile(LM.i); I.R = I.r = 30 * I.pile.S; I.H = .9; }   // the big lighthouses stand on piles of wreckage, not on land (piles.js)
     if (SI) { I.site = SI; if (SI.type === 'sea') I.nol = true; if (SI.ghost) I.ghost = true; if (SI.Hk) I.H *= SI.Hk; }
     if (!LM && !lh && !SI && hs(cx, cz, 60) < (zn === 7 ? .3 : .16) && (zn === 7 || W.lh.some(L => Math.hypot(I.x - L.x, I.z - L.z) < LIGHT_R * .5))) {   // 등대 빛이 닿는 곳에만(못 떠오르는 잠긴 섬은 만들지 않는다)
     I.sunk = true; I.dz = -(I.H * 1.6 + .9); }   // a drowned islet: it only shows once a lighthouse has pushed the water back
     I.zone = zn; I.lift = 0;
     I.shore = R;
-    { const eh = heightAt(I, I.hx, I.hz, true); if (eh > 1.1) { let bt = null;
+    if (!I.pile) { const eh = heightAt(I, I.hx, I.hz, true); if (eh > 1.1) { let bt = null;
         for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + hs(cx, cz, 37), e = R * prof(I, a) * 1.04, sx = Math.cos(a) * e, sz = Math.sin(a) * e, L = Math.hypot(sx - I.hx, sz - I.hz); if (!bt || L > bt.L) bt = { a, sx, sz, L }; }
         const side = hs(cx, cz, 38) > .5 ? 1 : -1, mx = (bt.sx + I.hx) / 2, mz = (bt.sz + I.hz) / 2, dx = I.hx - bt.sx, dz = I.hz - bt.sz, dl = Math.hypot(dx, dz) || 1;
         const pts = [[bt.sx, bt.sz], [mx - dz / dl * side * R * .22, mz + dx / dl * side * R * .22], [I.hx, I.hz]], cum = [0];
         for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
         I.trail = { pts, cum, L: cum[cum.length - 1], eh }; } }
-    if (lh) { let best = null; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + hs(cx, cz, 36), x = Math.cos(a) * R * .3, z = Math.sin(a) * R * .3, h = heightAt(I, x, z, true); if (!best || h > best.h) best = { x, z, h, a }; } I.lp = best; }
+    if (I.pile) { const T = I.pile.top; I.lp = { x: T.x, z: T.z, h: T.top, a: Math.atan2(T.z, T.x) }; }
+    else if (lh) { let best = null; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + hs(cx, cz, 36), x = Math.cos(a) * R * .3, z = Math.sin(a) * R * .3, h = heightAt(I, x, z, true); if (!best || h > best.h) best = { x, z, h, a }; } I.lp = best; }
   }
   cache.set(k, I); return I;
 }
 // Coastline wobble (the sea shader uses the same formula for the surf)
 export const prof = (I, a) => 1 + .12 * Math.sin(3 * a + I.ph[0]) + .08 * Math.sin(5 * a + I.ph[1]) + .05 * Math.sin(9 * a + I.ph[2]);
 // Height above sea level at a point in island-local metres
-export function heightAt(I, lx, lz, raw) {
+export function heightAt(I, lx, lz, raw, ng) {
   if (I.nol) return I.site && I.site.deck ? deckH(I, lx, lz) : -4;
   const a = Math.atan2(lz, lx), d = Math.hypot(lx, lz) / (I.R * prof(I, a)), n = fbm(lx * .11 + I.cx * 17.3, lz * .11 + I.cz * 9.1, 5, 3);
   let h;
-  if (d >= 1) h = -(d - 1) * I.R * .3;
+  if (I.pile) h = -2.4 + (n - .5) * .8;
+  else if (d >= 1) h = -(d - 1) * I.R * .3;
   else { const t = 1 - d, beach = Math.min(1, t / I.bw) * .5, rise = ss((t - I.bw * .7) / I.cs), pk = Math.exp(-((lx - I.hx) ** 2 + (lz - I.hz) ** 2) / (I.R * I.R * .16));
     const band = Math.min(1, rise * (1 - rise) * 4), rg = 1 - Math.abs(2 * fbm(lx * .16 + I.cz * 5.7, lz * .16 + I.cx * 3.3, 7, 3) - 1);
     h = beach + rise * I.H * (.4 + .6 * n + .55 * pk + .35 * (rg - .5));
     if (!raw) { h += (fbm(lx * 1.1 + 9, lz * 1.1, 13, 4) - .5) * 2.8 * band * Math.min(1, I.H / 2);       // craggy wall
       const tq = h * 1.7, fl = Math.floor(tq); h += ((fl + ss(tq - fl)) / 1.7 - h) * band * .8 * Math.min(1, I.H / 1.5); } }   // ledges
-  h += (n - .5) * .16 * Math.max(0, Math.min(1, 1.25 - d));
+  if (!I.pile) h += (n - .5) * .16 * Math.max(0, Math.min(1, 1.25 - d));
   if (I.trail && !raw) { const tq = trailQ(I, lx, lz); if (tq.d < 3) { const T = I.trail, u = Math.max(0, Math.min(1, tq.s / T.L)), tg = .3 + (T.eh - .3) * u, wp = 1 - ss((tq.d - 1.0) / 1.5); h += (tg - h) * wp; } }
-  if (I.lp && !raw) { const q = Math.hypot(lx - I.lp.x, lz - I.lp.z), w = 1 - ss((q - 5.2) / 2.2); h += (I.lp.h + .05 - h) * w;
+  if (I.lp && !raw && !I.pile) { const q = Math.hypot(lx - I.lp.x, lz - I.lp.z), w = 1 - ss((q - 5.2) / 2.2); h += (I.lp.h + .05 - h) * w;
     const ux = Math.cos(I.lp.a), uz = Math.sin(I.lp.a), s = (lx - I.lp.x) * ux + (lz - I.lp.z) * uz, pd = Math.abs(-(lx - I.lp.x) * uz + (lz - I.lp.z) * ux);
     const L = I.R * prof(I, I.lp.a) - Math.hypot(I.lp.x, I.lp.z);
     if (s > 0 && s < L + 2) { const tg = I.lp.h + .05 + (.35 - I.lp.h) * Math.max(0, Math.min(1, (s - 4.6) / Math.max(1, L - 4.6))), wp = (1 - ss((pd - 1.2) / 1.4)) * Math.min(1, s / 3); h += (tg - h) * wp; } }
+  if (I.pile && !ng) h = Math.max(h, pileTop(I.pile, lx, lz));
   if (I.site) h = siteHeight(I, lx, lz, h);
   return Math.max(h + (I.dz || 0), -3.5 + (I.dz || 0));
 }
+// vegetation keeps off the wreckage, except where a pile piece is a garden
+const pileBlocks = (I, x, z) => { const a = pileAt(I.pile, x, z); return !!a.p && !a.p.green; };
 // nearest point on the trail: distance off it and how far along it is
 export function trailQ(I, x, z) { const T = I.trail; let best = { d: 1e9, s: 0 };
   for (let k = 1; k < T.pts.length; k++) { const [ax, az] = T.pts[k - 1], [bx, bz] = T.pts[k], vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz, u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2)), d = Math.hypot(x - ax - vx * u, z - az - vz * u);
@@ -118,7 +125,7 @@ function mats() {
   M = {
     stone: mat(cobbles(32, 32, { seed: 4, cols: ['#2a2630', '#423c48', '#5c5462', '#787080', '#948c9a'] })),
     wood: mat(cobbles(24, 24, { seed: 8, cols: ['#2a1a12', '#3e2818', '#5a3c22', '#74502e'] })),
-    trunk: new THREE.MeshStandardMaterial({ map: texOf(trunkP.done()), roughness: 1 }),
+    trunk: new THREE.MeshStandardMaterial({ map: texOf(trunkP.done(), { repeat: [1, 1] }), roughness: 1 }),
     bark: new THREE.MeshStandardMaterial({ map: texOf(barkP.done()), roughness: 1 }),
     frond: (() => { const t = texOf(frondP.done()); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .25, alphaTest: .5, side: THREE.DoubleSide }); })(),
     tuft: (() => { const t = texOf(tuftP.done()); return new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .25, alphaTest: .5, side: THREE.DoubleSide }); })(),
@@ -241,14 +248,14 @@ function withUV(g) { g.setAttribute('uv', new THREE.BufferAttribute(new Float32A
 // Painted ground: one pixel texture per island from height, slope and noise
 function paint(I, ext) {
   const T = Math.max(128, Math.min(448, Math.round(ext * 2 * 12))), mpp = ext * 2 / T, Hg = new Float32Array((T + 2) * (T + 2));
-  for (let y = -1; y <= T; y++) for (let x = -1; x <= T; x++) Hg[(y + 1) * (T + 2) + x + 1] = heightAt(I, -ext + (x + .5) * mpp, -ext + (y + .5) * mpp);
+  for (let y = -1; y <= T; y++) for (let x = -1; x <= T; x++) Hg[(y + 1) * (T + 2) + x + 1] = heightAt(I, -ext + (x + .5) * mpp, -ext + (y + .5) * mpp, false, true);
   const hg = (x, y) => Hg[(y + 1) * (T + 2) + x + 1], hc = (x, y) => hg(Math.max(-1, Math.min(T, x)), Math.max(-1, Math.min(T, y)));
-  const SAND = ramp(['#7a5a5a', '#9e7868', '#c09a7c', '#dcb894', '#f0d4a8'], .3), WET = ramp(['#4a3a52', '#5e4a5e', '#74606a'], .3);
+  const SAND = ramp(['#7a6252', '#9e806a', '#c09e7e', '#dcbc96', '#f0d6aa'], .3), WET = ramp(['#4e4238', '#625246', '#786454'], .3);
   const GRASS = ramp(['#1e3a34', '#28503c', '#346a44', '#46844c', '#62a052', '#8cba62'], .3), ROCK = ramp(['#2c2828', '#3e3836', '#524a44', '#686054', '#7e7666', '#9a917e'], .3);
   const DIRT = ramp(['#4a3430', '#64483a', '#7e5e46', '#987654'], .3), UNDER = ramp(['#2a2650', '#34306a', '#3e3a7a'], .3);
   const sandTop = I.type === 'atoll' ? 1.2 : .48;
   // a dirt path from the lighthouse down to the shore
-  let path = null; if (I.lp) { const a = Math.atan2(I.lp.z, I.lp.x), e = I.R * prof(I, a) * 1.0; path = [I.lp.x, I.lp.z, Math.cos(a) * e, Math.sin(a) * e]; I.pier = { a, e }; }
+  let path = null; if (I.lp && !I.pile) { const a = Math.atan2(I.lp.z, I.lp.x), e = I.R * prof(I, a) * 1.0; path = [I.lp.x, I.lp.z, Math.cos(a) * e, Math.sin(a) * e]; I.pier = { a, e }; }
   const P = new PX(T, T);
   P.fill((x, y) => {
     const h = hg(x, y), gx = (hg(x + 1, y) - hg(x - 1, y)) / (2 * mpp), gz = (hg(x, y + 1) - hg(x, y - 1)) / (2 * mpp), s = Math.hypot(gx, gz);
@@ -270,10 +277,13 @@ function paint(I, ext) {
 
 function palm(R, s) {
   const g = new THREE.Group(), lean = .1 + R(1) * .35, ang = R(2) * 6.283, H = 3.4 + R(3) * 1.8, segs = 7, MM = mats(), b = [];
-  for (let i = 0; i < segs; i++) { const u = (i + .5) / segs, seg = new THREE.CylinderGeometry(.12 - u * .04, .16 - u * .04, H / segs + .03, 7); const off = Math.pow(u, 1.8) * lean * H;
-    seg.translate(Math.cos(ang) * off, (i + .5) * H / segs, Math.sin(ang) * off); b.push(seg.toNonIndexed()); }
+  // one continuous trunk: a lathe with a flared foot and leaf-scar rings, bent along the lean (no stacked pieces with gaps)
+  const pts = []; for (let i = 0; i <= 28; i++) { const u = i / 28, y = u * (H + .05), ring = (y / .16) % 1 < .25 ? .012 : 0; pts.push(new THREE.Vector2(.105 + .05 * (1 - u) + .09 * Math.exp(-u * 18) + ring, y)); }
+  const tg = new THREE.LatheGeometry(pts, 10), tp = tg.attributes.position, tuv = tg.attributes.uv;
+  for (let i = 0; i < tp.count; i++) { const y = tp.getY(i), u = Math.min(1, y / H), off = Math.pow(u, 1.8) * lean * H; tp.setX(i, tp.getX(i) + Math.cos(ang) * off); tp.setZ(i, tp.getZ(i) + Math.sin(ang) * off); tuv.setY(i, y / .64); tuv.setX(i, tuv.getX(i) * 2); }
+  tg.computeVertexNormals();
   const px = Math.cos(ang) * lean * H, pz = Math.sin(ang) * lean * H;
-  const trunk = new THREE.Mesh(mergeGeometries(b), MM.trunk); trunk.castShadow = true; g.add(trunk);
+  const trunk = new THREE.Mesh(tg, MM.trunk); trunk.castShadow = true; g.add(trunk);
   const crown = new THREE.Group(); crown.position.set(px, H, pz); g.add(crown);
   const fronds = [];
   for (let k = 0; k < 9; k++) { const f = new THREE.PlaneGeometry(2.4, .56, 7, 1); f.translate(1.2, 0, 0); f.rotateX(-Math.PI / 2);
@@ -289,7 +299,7 @@ function palm(R, s) {
 const PAINT = {};
 function paint1(c, rough = .8, metal = 0) { const k = c + rough + metal; return PAINT[k] || (PAINT[k] = new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal, flatShading: true })); }
 function glowMat(c, e = 1.4) { return new THREE.MeshStandardMaterial({ color: c, emissive: new THREE.Color(c), emissiveIntensity: e, roughness: .4 }); }
-function buildPart(kind, B, g, H, MM, ox, oz, ang, solids, off) {
+function buildPart(kind, B, g, H, MM, ox, oz, ang, solids, off, noPlinth) {
   const fx = [], cA = Math.cos(ang), sA = Math.sin(ang);
   let gy = -1e9; for (let u = -6; u <= 6; u += 3) for (let v = -6; v <= 6; v += 3) gy = Math.max(gy, H(ox + u * cA - v * sA, oz + u * sA + v * cA));
   gy = Math.max(gy, .7) + .1;
@@ -299,7 +309,7 @@ function buildPart(kind, B, g, H, MM, ox, oz, ang, solids, off) {
   const white = paint1('#e6e2d8', .7), red = paint1('#b8352c', .7), dark = paint1('#2b2b32', .6, .5), rust = paint1('#7a4a32', .9, .3), steel = paint1('#8b929a', .45, .7), leaf = paint1('#4f8a3c', .9), soil = paint1('#4a3626', 1);
   const foot = (r, h = 1.2) => add(new THREE.CylinderGeometry(r, r * 1.08, h + 1, 14), MM.stone, 0, -.5, 0);
   const sol = (u, v, r) => { const [x, z] = W(u, v); solids.push({ x, z, r }); };
-  { const pr = [0, 5, 9, 9, 7.5, 6.5, 8, 10][kind]; add(new THREE.CylinderGeometry(pr, pr + 1.2, 12, 16), MM.stone, 0, -5.9, 0); }   // plinth: no floating on slopes
+  if (!noPlinth) { const pr = [0, 5, 9, 9, 7.5, 6.5, 8, 10][kind]; add(new THREE.CylinderGeometry(pr, pr + 1.2, 12, 16), MM.stone, 0, -5.9, 0); }   // plinth: no floating on slopes
   if (kind === 1) { // 통신탑
     foot(3.2); const Hh = 22, lamp = glowMat('#ff5a3a', 2); fx.push(lamp);
     for (const [su, sv] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) for (let k = 0; k < 5; k++) { const y0 = k * Hh / 5, t0 = 1.9 * (1 - y0 / Hh * .8), t1 = 1.9 * (1 - (y0 + Hh / 5) / Hh * .8);
@@ -384,13 +394,13 @@ export function buildIsle(I) {
   const ext = I.R * 1.55, N = Math.max(60, Math.min(300, Math.round(ext * 2 / .14)));
   // terrain
   const geo = new THREE.PlaneGeometry(ext * 2, ext * 2, N, N).rotateX(-Math.PI / 2), p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i), p.getZ(i)));
+  for (let i = 0; i < p.count; i++) p.setY(i, heightAt(I, p.getX(i), p.getZ(i), false, true));
   geo.computeVertexNormals();
-  const gt = paint(I, ext), ground = new THREE.Mesh(geo, detail(new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .22, roughness: 1 }), 'ground')); groundMats.add(ground.material); window.__atmosAdopt?.(ground.material); ground.receiveShadow = true; ground.castShadow = true; g.add(ground);
+  const gt = paint(I, ext), ground = new THREE.Mesh(geo, detail(new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .22, roughness: 1 }), 'ground')); groundMats.add(ground.material); window.__atmosAdopt?.(ground.material); ground.receiveShadow = true; ground.castShadow = true; if (!I.pile) g.add(ground);
   const solids = [], gather = [];
   // spot finder: tries random points matching a height / slope band
   const spot = (k, hMin, hMax, sMax, rMax = 1.05) => { for (let tries = 0; tries < 14; tries++) { const a = R(k * 7 + tries) * 6.283, d = Math.sqrt(R(k * 7 + tries + 900)) * I.R * rMax, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
-      const s = Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) / .8; if (h >= hMin && h <= hMax && s <= sMax && !(I.lp && Math.hypot(x - I.lp.x, z - I.lp.z) < 6) && !(I.trail && trailQ(I, x, z).d < 1.6) && isClearOf(I, x, z)) return { x, z, h }; } return null; };
+      const s = Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) / .8; if (h >= hMin && h <= hMax && s <= sMax && !(I.pile && pileBlocks(I, x, z)) && !(I.lp && Math.hypot(x - I.lp.x, z - I.lp.z) < 6) && !(I.trail && trailQ(I, x, z).d < 1.6) && isClearOf(I, x, z)) return { x, z, h }; } return null; };
   const T = I.type, cnt = (a, b) => a + Math.floor(R(a * 13 + b) * (b - a + 1));
   // palms
   const palms = [];
@@ -418,7 +428,7 @@ export function buildIsle(I) {
   const tuftG = new THREE.PlaneGeometry(.55, .4).translate(0, .2, 0), tuftX = mergeGeometries([tuftG, tuftG.clone().rotateY(Math.PI / 2)]);
   const ntu = T === 'atoll' ? 90 : T === 'rocky' ? 150 : 340, tufts = new THREE.InstancedMesh(tuftX, MM.tuft, ntu), m4 = new THREE.Matrix4(); let ti = 0;
   for (let i = 0; i < ntu * 2 && ti < ntu; i++) { const a = R(800 + i) * 6.283, d = Math.sqrt(R(1800 + i)) * I.R * .95, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
-    if (h < (T === 'atoll' ? .7 : .5) || h > 9 || Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) > .55) continue; const sc = .7 + R(2800 + i) * .8; m4.compose(new THREE.Vector3(x, h - .03, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(3800 + i) * 3), new THREE.Vector3(sc, sc, sc)); tufts.setMatrixAt(ti++, m4); }
+    if (h < (T === 'atoll' ? .7 : .5) || h > 9 || (I.pile && pileBlocks(I, x, z)) || Math.hypot(H(x + .4, z) - H(x - .4, z), H(x, z + .4) - H(x, z - .4)) > .55) continue; const sc = .7 + R(2800 + i) * .8; m4.compose(new THREE.Vector3(x, h - .03, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(3800 + i) * 3), new THREE.Vector3(sc, sc, sc)); tufts.setMatrixAt(ti++, m4); }
   tufts.count = ti; g.add(tufts);
   // cliff outcrops: rough rocks half-buried in steep slopes so the walls aren't smooth sheets
   { let n = 0; for (let i = 0; i < 900 && n < 0; i++) { const a = R(5000 + i) * 6.283, d = Math.sqrt(R(5900 + i)) * I.R * 1.02, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
@@ -427,20 +437,20 @@ export function buildIsle(I) {
   // flowers, pebbles on the beach, rocks in the surf (instanced)
   { const fg = new THREE.PlaneGeometry(.32, .32).translate(0, .16, 0), fx = mergeGeometries([fg, fg.clone().rotateY(Math.PI / 2)]), nf = T === 'atoll' ? 20 : T === 'rocky' ? 30 : 90;
     const fl = new THREE.InstancedMesh(fx, MM.flower, nf); let fi = 0; for (let i = 0; i < nf * 3 && fi < nf; i++) { const a = R(7300 + i) * 6.283, d = Math.sqrt(R(7400 + i)) * I.R * .9, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
-      if (h < .6 || h > 9) continue; const sc = .7 + R(7500 + i) * .6; m4.compose(new THREE.Vector3(x, h - .02, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(7600 + i) * 3), new THREE.Vector3(sc, sc, sc)); fl.setMatrixAt(fi++, m4); }
+      if (h < .6 || h > 9 || (I.pile && pileBlocks(I, x, z))) continue; const sc = .7 + R(7500 + i) * .6; m4.compose(new THREE.Vector3(x, h - .02, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(7600 + i) * 3), new THREE.Vector3(sc, sc, sc)); fl.setMatrixAt(fi++, m4); }
     fl.count = fi; g.add(fl);
     const pg = new THREE.DodecahedronGeometry(.09, 0), np = 70, pb = new THREE.InstancedMesh(pg, MM.pebble, np); let pi = 0;
     for (let i = 0; i < np * 4 && pi < np; i++) { const a = R(7700 + i) * 6.283, d = I.R * prof(I, a) * (.78 + R(7800 + i) * .26), x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z); if (h < .02 || h > .7) continue;
       const sc = .6 + R(7900 + i) * 1.4; m4.compose(new THREE.Vector3(x, h + .02, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(R(8000 + i), R(8100 + i) * 6, 0)), new THREE.Vector3(sc, sc * .6, sc)); pb.setMatrixAt(pi++, m4); }
     pb.count = pi; g.add(pb);
-    for (let i = 0; i < (T === 'atoll' ? 4 : 12); i++) { const a = R(8200 + i) * 6.283, d = I.R * prof(I, a) * (1.04 + R(8300 + i) * .14), x = Math.cos(a) * d, z = Math.sin(a) * d, sc = .3 + R(8400 + i) * .6;
+    for (let i = 0; i < (I.pile ? 0 : T === 'atoll' ? 4 : 12); i++) { const a = R(8200 + i) * 6.283, d = I.R * prof(I, a) * (1.04 + R(8300 + i) * .14), x = Math.cos(a) * d, z = Math.sin(a) * d, sc = .3 + R(8400 + i) * .6;
       B.add(blob('rock', i % 6, { sy: .7 }), MM.rockV, x, -.1, z, R(8500 + i) * 6, sc * .8); } }
   // boulders, sea stacks, driftwood, loose stones and branches
   const nbo = T === 'rocky' ? cnt(8, 14) : cnt(3, 7);
   for (let i = 0; i < nbo; i++) { const s = spot(900 + i, -.4, 9, 9, 1.15); if (!s) continue; const sc = .35 + R(920 + i) * (T === 'rocky' ? .9 : .5);
     B.add(blob('rock', (i + 2) % 6, { sy: .72 }), MM.rockV, s.x, s.h + sc * .1, s.z, R(930 + i) * 6, sc * .85); if (sc > .5) solids.push({ x: s.x, z: s.z, r: sc * .9 }); }
   const keepClear = [I.trail && Math.atan2(I.trail.pts[0][1], I.trail.pts[0][0]), I.pier && I.pier.a].filter(v => v !== undefined && v !== false), angOff = (x, y) => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y)));
-  if (T === 'rocky') for (let i = 0; i < cnt(1, 3); i++) { let a = R(950 + i) * 6.283; for (const c of keepClear) if (angOff(a, c) < .6) a = c + (a > c ? .9 : -.9); const d = I.R * prof(I, a) * (1.12 + R(960 + i) * .2), hh = 2 + R(970 + i) * 3.5, st = new THREE.CylinderGeometry(.5 + R(980 + i) * .4, .9 + R(990 + i) * .5, hh + 2, 8, 3);
+  if (T === 'rocky' && !I.pile) for (let i = 0; i < cnt(1, 3); i++) { let a = R(950 + i) * 6.283; for (const c of keepClear) if (angOff(a, c) < .6) a = c + (a > c ? .9 : -.9); const d = I.R * prof(I, a) * (1.12 + R(960 + i) * .2), hh = 2 + R(970 + i) * 3.5, st = new THREE.CylinderGeometry(.5 + R(980 + i) * .4, .9 + R(990 + i) * .5, hh + 2, 8, 3);
     const sp = st.attributes.position; for (let j = 0; j < sp.count; j++) { const k = 1 + (h2(j, i, 77) - .5) * .35; sp.setX(j, sp.getX(j) * k); sp.setZ(j, sp.getZ(j) * k); }
     B.add(blob('rock', i % 6, { sy: 2.1, sx: .8, det: 3 }), MM.rockV, Math.cos(a) * d, hh * .25, Math.sin(a) * d, R(995 + i) * 6, hh * .5 + .6); }
   for (let i = 0; i < 2; i++) { const s = spot(1000 + i, .1, .45, .6, 1.02); if (!s) continue; B.add(new THREE.CylinderGeometry(.09, .12, 1.4 + R(1010 + i), 6).rotateZ(Math.PI / 2), MM.drift, s.x, s.h + .08, s.z, R(1020 + i) * 6); }
@@ -450,37 +460,43 @@ export function buildIsle(I) {
   let lh = null;
   if (I.lp) {
     const { x: lx, z: lz } = I.lp, y0 = H(lx, lz);
+    let gy, vane;
+    if (I.pile) { const T = buildTower(I.pile.kind, g, lx, y0, lz, solids); gy = y0 + T.ly - 1.72; vane = T.vane; }   // each big lighthouse its own tower (piles.js)
+    else {
     B.add(new THREE.CylinderGeometry(2.1, 2.3, .8, 12), MM.stone, lx, y0 + .3, lz);
     const TH = I.big ? 16 : 11, tw = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.45, TH, 24, 1), MM.tower); tw.position.set(lx, y0 + .7 + TH / 2, lz); tw.rotation.y = -I.lp.a - Math.PI / 2; tw.castShadow = tw.receiveShadow = true; g.add(tw);
-    const gy = y0 + .7 + TH;
+    gy = y0 + .7 + TH;
     B.add(new THREE.CylinderGeometry(1.62, 1.02, .5, 20), MM.iron, lx, gy + .05, lz);                       // corbel ring under the gallery
     B.add(new THREE.CylinderGeometry(1.68, 1.68, .12, 24), MM.iron, lx, gy + .36, lz);
     for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283; B.add(new THREE.BoxGeometry(.045, .7, .045), MM.iron, lx + Math.cos(a) * 1.6, gy + .77, lz + Math.sin(a) * 1.6); }
     for (const yy of [.82, 1.1]) B.add(new THREE.TorusGeometry(1.6, .03, 4, 32).rotateX(Math.PI / 2), MM.iron, lx, gy + yy, lz);
     B.add(new THREE.CylinderGeometry(1.0, 1.05, .6, 16), MM.iron, lx, gy + .72, lz);                       // parapet
     const glass = new THREE.Mesh(new THREE.CylinderGeometry(.96, .96, 1.4, 12, 1, true), MM.glass); glass.position.set(lx, gy + 1.72, lz); g.add(glass);
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .95, 10), MM.lens); lens.position.set(lx, gy + 1.72, lz); g.add(lens);
     B.add(new THREE.CylinderGeometry(1.06, 1.06, .1, 16), MM.iron, lx, gy + 2.46, lz);
     B.add(new THREE.SphereGeometry(1.04, 16, 6, 0, 6.283, 0, Math.PI / 2), MM.copper, lx, gy + 2.5, lz);
     B.add(new THREE.SphereGeometry(.17, 8, 6), MM.copper, lx, gy + 3.62, lz);
     B.add(new THREE.CylinderGeometry(.02, .02, 1.0, 4), MM.iron, lx, gy + 4.2, lz);
-    const vane = new THREE.Mesh(new THREE.BoxGeometry(.7, .14, .02), MM.iron); vane.position.set(lx, gy + 4.45, lz); g.add(vane);
+    vane = new THREE.Mesh(new THREE.BoxGeometry(.7, .14, .02), MM.iron); vane.position.set(lx, gy + 4.45, lz); g.add(vane);
     // keeper's cottage, a low stone wall with a gate, the path's pier
     const ca = I.lp.a + (R(13) > .5 ? 1 : -1) * 1.6, cx = lx + Math.cos(ca) * 3.6, cz = lz + Math.sin(ca) * 3.6;
     const ry = -ca + Math.PI / 2, cr = Math.cos(ry), sr = Math.sin(ry); let hy = H(cx, cz); for (const [u, v] of [[-1.35, -1], [1.35, -1], [-1.35, 1], [1.35, 1], [0, 1.1], [0, -1.1]]) hy = Math.max(hy, H(cx + u * cr + v * sr, cz - u * sr + v * cr));
     B.add(new THREE.BoxGeometry(2.8, 1.6, 2.2), MM.stone, cx, hy - .78, cz, ry);
     const hs = house({ w: 3.2, d: 2.4, h: 1.8, rh: 1.0, x: cx, y: hy, z: cz, ry: -ca + Math.PI / 2, door: .7, windows: [[-.8, 1.05]], roof: 'roof2', wall: 'wall2' }); hs.scale.setScalar(.8); g.add(hs);
     solids.push({ x: lx, z: lz, r: 2.2 }, { x: cx, z: cz, r: 1.5 });
-    for (let k = 0; k < 28; k++) { const a = k / 28 * 6.283; if (Math.abs(Math.atan2(Math.sin(a - I.lp.a), Math.cos(a - I.lp.a))) < .32) continue; const wx = lx + Math.cos(a) * 5.4, wz = lz + Math.sin(a) * 5.4;
+    if (!I.pile) for (let k = 0; k < 28; k++) { const a = k / 28 * 6.283; if (Math.abs(Math.atan2(Math.sin(a - I.lp.a), Math.cos(a - I.lp.a))) < .32) continue; const wx = lx + Math.cos(a) * 5.4, wz = lz + Math.sin(a) * 5.4;
       B.add(new THREE.BoxGeometry(1.25, .5, .32), MM.stone, wx, H(wx, wz) + .2, wz, -a + Math.PI / 2); }
     if (I.pier) { const { a, e } = I.pier, e1 = e + 3.2; for (let d = e - .6; d < e1; d += .42) B.add(new THREE.BoxGeometry(.36, .08, 1.4), MM.wood, Math.cos(a) * d, Math.max(.5, H(Math.cos(a) * d, Math.sin(a) * d) + .08), Math.sin(a) * d, -a);
       for (let d = e + .3; d < e1; d += 1.5) for (const sgn of [-1, 1]) B.add(new THREE.CylinderGeometry(.07, .07, 1.6, 5), MM.wood, Math.cos(a) * d - Math.sin(a) * .62 * sgn, -.25, Math.sin(a) * d + Math.cos(a) * .62 * sgn); }
+    }
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .95, 10), MM.lens); lens.position.set(lx, gy + 1.72, lz); g.add(lens);
+    if (I.pile) lens.scale.set(2.4, 2, 2.4);
     const p = new THREE.Vector3(I.x + lx, gy + 1.72, I.z + lz);
-    const gl = glow('#fff2c4', 4.5, 1.2); gl.position.set(lx, gy + 1.72, lz); gl.material.depthTest = false; gl.renderOrder = 5; g.add(gl);
-    let fxm = null; if (I.big) { lens.material = lens.material.clone(); const ia = I.lp.a + Math.PI + .5; fxm = buildPart(I.big, B, g, H, MM, lx + Math.cos(ia) * 10, lz + Math.sin(ia) * 10, ia, solids); }
+    const gl = glow('#fff2c4', I.pile ? 9 : 4.5, 1.2); gl.position.set(lx, gy + 1.72, lz); gl.material.depthTest = false; gl.renderOrder = 5; g.add(gl);
+    let fxm = null; if (I.big) { lens.material = lens.material.clone(); const ia = I.lp.a + Math.PI + .5; fxm = I.pile ? buildPart(I.big, B, g, H, MM, I.pile.part.x, I.pile.part.z, I.pile.part.ang, solids, 0, true) : buildPart(I.big, B, g, H, MM, lx + Math.cos(ia) * 10, lz + Math.sin(ia) * 10, ia, solids); }
     lh = { p, bm: I.big ? beamCard(130, 1.1, 18, '#ffe6a8', { k: .6, fall: 1.1 }) : beamCard(75, .9, 13, '#fff0c8', { k: .45, fall: 1.2 }), ph: h2(I.cx, I.cz, 19) * 6, vane, lens, gl, big: !!I.big, on: true, p0y: p.y, fx: fxm };
   }
   if (I.goal) buildGoal(B, g, H, MM, solids);
+  if (I.pile) buildPile(I.pile, g, solids, (x, z) => heightAt(I, x, z, false, true));
   if (I.site) dressSite(I, { B, g, H, MM, solids, gather });
   B.build(g);
   // gatherables: small separate meshes so they can be picked

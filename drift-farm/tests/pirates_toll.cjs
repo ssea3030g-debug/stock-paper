@@ -1,0 +1,23 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch({ proxy: { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' }, args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
+  const ctx = await b.newContext({ viewport: { width: 1000, height: 460 }, ignoreHTTPSErrors: true });
+  const pg = await ctx.newPage(); const errs = [];
+  pg.on('pageerror', e => errs.push('PE ' + e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push('CE ' + m.text()); });
+  await pg.addInitScript(() => { localStorage.clear(); });
+  await pg.goto('http://127.0.0.1:8123/index.html?skipintro&seed=7', { waitUntil: 'load' });
+  await pg.waitForTimeout(8000);
+  await pg.evaluate(async () => { document.querySelector('#start .go').click(); await new Promise(r => setTimeout(r, 1200)); __ATM.st.p = .3; window.__noPirates = 1;
+    const P = __PIR.spawn('gok', 1.2, 120); window.__P = P; });
+  await pg.waitForTimeout(4000);
+  await pg.screenshot({ path: 't0.jpg', type: 'jpeg', quality: 85 });
+  console.log(await pg.evaluate(() => JSON.stringify({ cls: document.getElementById('pir').className, btn: document.querySelector('#pir button').textContent, dis: document.querySelector('#pir button').disabled, sm: document.querySelector('#pir small').textContent })));
+  console.log(await pg.evaluate(async () => { const I = __PIR.INV; I.potato = 6; I.dryfish = 3; I.iron = 10; I.plank = 9; await new Promise(r => setTimeout(r, 1500));
+    document.querySelector('#pir button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await new Promise(r => setTimeout(r, 300));
+    const a = { st: __P.st, potato: I.potato, dry: I.dryfish, toast: document.getElementById('toast').textContent };
+    __P.st = 'gone'; await new Promise(r => setTimeout(r, 1500)); const Q = __PIR.spawn('black', 1.2, 30); Q.v = 8; window.__Q = Q; await new Promise(r => setTimeout(r, 200)); Q.st = 'fight'; Q.x = __raft.x + 7; Q.z = __raft.z + 3; return JSON.stringify(a); }));
+  await pg.waitForTimeout(6000);
+  await pg.screenshot({ path: 't1.jpg', type: 'jpeg', quality: 85 });
+  console.log(await pg.evaluate(() => JSON.stringify({ st: __Q.st, d: __Q.d, iron: __PIR.INV.iron, plank: __PIR.INV.plank, toast: document.getElementById('toast').textContent, sv: __PIR.SV })));
+  await b.close(); console.log(errs.join('\n'));
+})();
