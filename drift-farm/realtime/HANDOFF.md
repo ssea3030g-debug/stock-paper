@@ -13,10 +13,10 @@
 2. `python3 fetch.py` → `assets/` (Poly Haven CC0, 141MB). `mkdir -p out site/tex`
 3. `bl/bin/python sky.py`, `bl/bin/python texs.py`, `bl/bin/python lut.py` → `site/tex/`
 4. `bl/bin/python mk.py 2048 48` → `out/` (4코어로 약 9분)
-5. `bl/bin/python pack.py` → `site/raft.bin`, `site/raft.json`, `site/tex/lm_*.webp` (잡음 제거 포함)
+5. `bl/bin/python pack.py` → `site/raft.txt`, `site/raft.json`, `site/tex/lm_*.webp` (잡음 제거 포함)
 6. 확인: `npm i three@0.187.0` 뒤 `THREE_DIR=…/three/build node shot.js 출력.jpg [가로 세로 시각 dθ φ 거리]`
 
-`site/tex/`는 저장소에 없다. 3~5번으로 다시 만들거나 아티팩트에서 받는다. `raft.bin`은 저장소에 있다.
+`site/tex/`는 저장소에 없다. 3~5번으로 다시 만들거나 아티팩트에서 받는다. `raft.txt`는 저장소에 있다.
 
 ## 파일
 - `scene.py`, `fetch.py`: 다른 세션의 원본 복사본. `mk.py`가 `scene.py`를 읽어 저폴리로 고쳐 굽는다.
@@ -30,5 +30,5 @@
 - 원본 판자 옆면은 법선이 안쪽을 본다. 굽기 전에 뒤집지 않으면 전부 검게 나온다(`mk.py`에서 처리).
 - 구운 DIFFUSE 값은 E/π. 등불 I/π = 0.88(빨강 기준).
 - 등불(three 좌표): 매단 점 (1.08, 1.31, 0.41), 불꽃 (1.08, 1.005, 0.41). 등대 불 (-62, 20.9, -208.6).
-- 한 프레임 삼각형 약 83만(물에 비친 뗏목 포함), 그리기 45회, 내려받기 약 12MB.
-- `raft.bin`은 아티팩트를 공개 링크로 열면 받아지지 않는다. 공개하려면 다른 형식으로 바꿔야 한다.
+- 한 프레임 삼각형 약 83만(물에 비친 뗏목 포함), 그리기 45회, 내려받기 약 14MB.
+- 아티팩트 화면은 `.bin` 요청을 415로 막는다. 그래서 형상은 base64 `raft.txt`로 싣는다.

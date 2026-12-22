@@ -1,4 +1,4 @@
-# 굽기 결과(out/)를 실시간용으로 묶는다: site/raft.bin(형상), site/tex/lm_{sky,mix}.webp(조명), site/raft.json(목차)
+# 굽기 결과(out/)를 실시간용으로 묶는다: site/raft.txt(형상, base64), site/tex/lm_{sky,mix}.webp(조명), site/raft.json(목차)
 # python pack.py [out폴더]
 import json, struct, sys, numpy as np
 from PIL import Image
@@ -55,4 +55,5 @@ c = np.einsum('ijk,ijc,ij->kc', basis(D), a, dw) + np.einsum('ijk,ijc,ij->kc', b
 c *= np.array([1, 2 / 3, 2 / 3, 2 / 3, .25, .25, .25, .25, .25])[:, None]      # E/π
 toc['sh'] = c.round(5).tolist(); i = np.unravel_index((a.sum(2)).argmax(), a.shape[:2]); toc['sun'] = D[i].tolist(); print('sun dir', D[i], a[i])
 print('E up', basis(np.array([0, 1., 0])) @ c); toc['SK'], toc['LK'] = SK, LK
-open('site/raft.bin', 'wb').write(blob); json.dump(toc, open('site/raft.json', 'w')); print(len(blob) / 1e6, 'MB')
+import base64; open('site/raft.txt', 'w').write(base64.b64encode(blob).decode());   # .bin은 아티팩트 화면에서 막혀 글자로 싣는다
+json.dump(toc, open('site/raft.json', 'w')); print(len(blob) / 1e6, 'MB')

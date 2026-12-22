@@ -7,11 +7,12 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (x, a, b) => Math.mi
 const fail = m => { $('msg').textContent = m; $('bar').hidden = true; };
 
 // ---------- 불러오기 ----------
-let got = 0, total = 13e6;
+let got = 0, total = 14.3e6;
+function unb64(t) { const s = atob(t), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
 async function load(url, as) {
   const r = await fetch('./' + url); if (!r.ok) throw Error(url + ' ' + r.status);
   const rd = r.body.getReader(), parts = []; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; $('bar').firstChild.style.width = Math.min(97, got / total * 100) + '%'; }
-  const b = new Blob(parts); return as === 'json' ? JSON.parse(await b.text()) : as === 'bin' ? b.arrayBuffer() : createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const b = new Blob(parts); return as === 'json' ? JSON.parse(await b.text()) : as === 'b64' ? unb64(await b.text()) : createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 }
 async function main() {
   const R = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', depth: false, stencil: false });
@@ -19,7 +20,7 @@ async function main() {
   R.autoClear = false; R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.info.autoReset = false;
   const names = ['wood', 'soil', 'planter', 'bucket', 'crate', 'weed', 'lantern', 'boulder'], sky = R.capabilities.maxTextureSize >= 8192 ? 'sky' : 'sky4k';
   const tex = {}, jobs = []; for (const n of names) for (const k of 'dnr') jobs.push(`${n}_${k}`); jobs.push(sky, 'lm_sky', 'lm_mix', 'agx');
-  const [toc, bin] = await Promise.all([load('raft.json', 'json'), load('raft.bin', 'bin'), ...jobs.map(async n => {
+  const [toc, bin] = await Promise.all([load('raft.json', 'json'), load('raft.txt', 'b64'), ...jobs.map(async n => {
     const im = await load(`tex/${n}.${n === 'agx' ? 'png' : 'webp'}`), t = new THREE.Texture(im); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping;
     const flat = n === sky || n === 'agx'; t.generateMipmaps = !flat; t.minFilter = flat ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.colorSpace = n.endsWith('_d') ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = flat || n.startsWith('lm') ? 1 : 8; if (n === sky || n === 'agx') t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; tex[n] = t; })]);
 
