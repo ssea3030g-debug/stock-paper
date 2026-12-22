@@ -41,7 +41,7 @@ function leafy(name, { alpha = true, trans = .45, sway = 1, tint = '#ffffff', ro
   const base = mt.onBeforeCompile;
   mt.onBeforeCompile = sh => {
     base(sh); sh.uniforms.uLk2 = sh.uniforms.uLk;
-    sh.vertexShader = 'uniform vec4 uLk2[8];\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = 'uniform vec4 uLk2[24];\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
  { vec3 wp = (modelMatrix *
 #ifdef USE_INSTANCING
  instanceMatrix *
@@ -66,7 +66,7 @@ export const leaf = (name, o = {}) => memo('l' + name + JSON.stringify(o), () =>
 // —— 나무: 줄기(구운 스캔) + 잎 뭉치 카드 ——
 export const TREES = ['island_tree_01', 'island_tree_02', 'tree_small_02'];
 export function tree(list, which) {   // list: [[x,y,z,ry,s]] → 줄기·잎 두 메시
-  const g = new THREE.Group(), L = leaf(which + '_leaf', { sway: .55 });
+  const g = new THREE.Group(), L = leaf(which + '_leaf', { sway: .55, tint: '#d2dcbc' });
   g.add(inst(which + '_wood', solid(which + '_wood'), list));
   g.add(inst(which + '_leaf', L, list, { depth: L.userData.depth }));
   return g;
@@ -87,14 +87,14 @@ export function grassGeo(tiles = 6) {
 let PALM = null;
 function palmMats() {
   if (PALM) return PALM;
-  const bark = realNew('bark_palm', { uv: true, vary: .15, rough: 1 });
-  PALM = { bark, frond: leafy('frond', { sway: .9, trans: .55, radial: false }), dry: leafy('frond', { sway: .4, trans: .2, radial: false, tint: '#b08850' }),
+  const bark = realNew('bark_palm', { uv: true, vary: .18, rough: 1, tint: '#b4a690' });
+  PALM = { bark, frond: leafy('frond', { sway: .9, trans: .55, radial: false, tint: '#bcc6a0' }), dry: leafy('frond', { sway: .4, trans: .2, radial: false, tint: '#b08850' }),
     coco: new THREE.MeshStandardMaterial({ color: '#4a3a1c', roughness: .55 }), cocoG: new THREE.MeshStandardMaterial({ color: '#3f5a1c', roughness: .5 }) };
   return PALM;
 }
 // 깃털잎 하나: 뿌리에서 바깥으로 뻗었다가 무게로 휘어 내려온다. 가운데 줄기를 높여 V로 접는다
 function frondGeo(len, lift, droop, twist) {
-  const nx = 14, ny = 4, pos = [], uv = [], idx = [], wid = len * .26;
+  const nx = 16, ny = 4, pos = [], uv = [], idx = [], wid = len * .3;
   for (let i = 0; i <= nx; i++) { const u = i / nx, x = u * len, y = lift * u * len - droop * u * u * len, tw = twist * u;
     for (let j = 0; j <= ny; j++) { const v = j / ny, s = (v - .5) * 2, w = wid * (.35 + .65 * Math.sin(Math.PI * Math.min(1, u * 1.05 + .05))) * .5;
       const fold = (1 - Math.abs(s)) * w * .38;                    // V자 접힘: 가운데가 높다
@@ -114,9 +114,9 @@ export function palm(R, s = 1) {
   const px = Math.cos(ang) * bend(1), pz = Math.sin(ang) * bend(1);
   const crown = new THREE.Group(); crown.position.set(px, H, pz); g.add(crown);
   const knob = new THREE.Mesh(new THREE.CylinderGeometry(.16, .2, .5, 10).translate(0, -.15, 0), PM.bark); crown.add(knob);
-  const nf = 11 + Math.floor(R(5) * 4), parts = [], dry = [];
-  for (let k = 0; k < nf; k++) { const len = 2.3 + R(30 + k) * 1.1, up = .25 + R(40 + k) * .55 - (k % 3 === 0 ? .2 : 0), f = frondGeo(len, up, .7 + R(50 + k) * .5, (R(60 + k) - .5) * .9);
-    f.rotateY(k / nf * 6.283 + R(20 + k) * .35); f.translate(0, .05, 0); parts.push(f); }
+  const nf = 17 + Math.floor(R(5) * 6), parts = [], dry = [];
+  for (let k = 0; k < nf; k++) { const tier = k % 3, len = (2.9 + R(30 + k) * 1.2) * (tier === 2 ? .8 : 1), up = [.75, .4, 1.05][tier] + (R(40 + k) - .5) * .3, f = frondGeo(len, up, [1.05, 1.25, .85][tier] + R(50 + k) * .35, (R(60 + k) - .5) * 1.1);
+    f.rotateZ(0); f.rotateY(k / nf * 6.283 * 2.618 + R(20 + k) * .4); f.translate(0, .05 + tier * .06, 0); parts.push(f); }
   for (let k = 0; k < 3; k++) { const f = frondGeo(1.9 + R(70 + k) * .6, -.6, .3, .3); f.rotateY(R(80 + k) * 6.283); f.translate(0, -.15, 0); dry.push(f); }
   const fm = new THREE.Mesh(mergeG(parts), PM.frond); fm.castShadow = true; fm.receiveShadow = true; fm.customDepthMaterial = PM.frond.userData.depth; crown.add(fm);
   const dm = new THREE.Mesh(mergeG(dry), PM.dry); dm.castShadow = true; dm.customDepthMaterial = PM.dry.userData.depth; crown.add(dm);
@@ -168,6 +168,7 @@ export function terrainMat(ctl, ext) {
   float hm = max(max(max(h0, h1), max(h2, h3)), h4) - .16;
   float b0 = max(h0 - hm, 0.) * step(.002, w.r), b1 = max(h1 - hm, 0.) * step(.002, w.g), b2 = max(h2 - hm, 0.) * step(.002, wg), b3 = max(h3 - hm, 0.) * step(.002, w.b), b4 = max(h4 - hm, 0.) * step(.002, w.a);
   float bs = b0 + b1 + b2 + b3 + b4 + 1e-5; b0 /= bs; b1 /= bs; b2 /= bs; b3 /= bs; b4 /= bs;
+  c2.rgb *= vec3(.92, 1.08, .78);
   vec3 col = c0.rgb * ${f6(TL[0][2])} * b0 + c1.rgb * ${f6(TL[1][2])} * b1 + c2.rgb * ${f6(TL[2][2])} * b2 + c3.rgb * ${f6(TL[3][2])} * b3 + c4.rgb * ${f6(TL[4][2])} * b4;
   col *= .86 + .28 * mac;                                                   // 넓은 얼룩
   diffuseColor.rgb *= col;

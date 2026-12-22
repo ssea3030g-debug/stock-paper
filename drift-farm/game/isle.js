@@ -4,6 +4,7 @@
 // with weathering, an iron gallery, a glazed lantern room with a lens, a verdigris dome, a keeper's cottage, a wall and a pier.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { PX, ramp, hex, h2, fbm, texOf, cobbles, glow } from './px.js';
 import { worldUV, mat, house } from './kit.js';
 import { beamCard } from './fx.js';
@@ -12,6 +13,7 @@ import { makePile, pileAt, pileTop, buildPile, buildTower } from './piles.js';
 import { dressSite, seaSite, siteHeight, isClearOf, deckH } from './sites.js';
 import * as FL from './flora.js';
 import { real } from './look.js';
+import { weathered, wmat, photoMat } from './pbr.js';
 
 export const CH = 80;
 const ss = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -125,8 +127,8 @@ function mats() {
   });
   for (let y = 0; y < 256; y++) for (let x = 0; x < 64; x++) if (!towerE.get(x, y)) towerE.set(x, y, [0, 0, 0]);
   M = {
-    stone: mat(cobbles(32, 32, { seed: 4, cols: ['#2a2630', '#423c48', '#5c5462', '#787080', '#948c9a'] })),
-    wood: mat(cobbles(24, 24, { seed: 8, cols: ['#2a1a12', '#3e2818', '#5a3c22', '#74502e'] })),
+    stone: real('stone_block', { m: 1.6 }),
+    wood: real('planks_grey', { grain: 'z' }),
     trunk: new THREE.MeshStandardMaterial({ map: texOf(trunkP.done(), { repeat: [1, 1] }), roughness: 1 }),
     bark: new THREE.MeshStandardMaterial({ map: texOf(barkP.done()), roughness: 1 }),
     frond: (() => { const t = texOf(frondP.done()); return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, alphaTest: .5, side: THREE.DoubleSide }); })(),
@@ -148,8 +150,8 @@ function mats() {
     coco: new THREE.MeshStandardMaterial({ color: '#4a3418', roughness: .8 }),
     drift: new THREE.MeshStandardMaterial({ color: '#8a7a66', roughness: 1 }),
     tower: new THREE.MeshStandardMaterial({ map: texOf(towerP.done()), emissiveMap: texOf(towerE.done()), emissive: new THREE.Color('#ffffff'), emissiveIntensity: 1.6, roughness: .9 }),
-    iron: new THREE.MeshStandardMaterial({ color: '#24222a', roughness: .55, metalness: .35 }),
-    copper: new THREE.MeshStandardMaterial({ color: '#4a7a68', roughness: .6, metalness: .2 }),
+    iron: real('metal', { tint: '#6a6660', metal: .55, m: .8 }),
+    copper: real('metal', { tint: '#86c4ac', metal: .35, m: .8 }),
     glass: new THREE.MeshStandardMaterial({ map: texOf(glassP.done()), emissiveMap: texOf(glassE.done()), emissive: new THREE.Color('#ffffff'), emissiveIntensity: 1.5, roughness: .3 }),
     lens: new THREE.MeshBasicMaterial({ color: '#fff4d0' }),
   };
@@ -261,6 +263,7 @@ function splat(I, ext) {
     if (I.trail && h > .1) dirt = Math.max(dirt, sm(1.0, .4, trailQ(I, lx, lz).d + (n2 - .5) * .5));
     if (path && h > .1) { const [ax, az, bx, bz] = path, vx = bx - ax, vz = bz - az, u = Math.max(0, Math.min(1, ((lx - ax) * vx + (lz - az) * vz) / (vx * vx + vz * vz))), dd = Math.hypot(lx - ax - vx * u, lz - az - vz * u); dirt = Math.max(dirt, sm(.95, .35, dd + (n2 - .5) * .4)); }
     dirt = Math.max(dirt, sm(.64, .74, fbm(lx * .18 + 40, lz * .18, 10, 2)) * (1 - sand) * .9);
+    if (I.type === 'atoll') { dirt = 0; sand = Math.max(sand, .8 + .2 * sm(.45, .7, n)); }
     if (h < -.05) { wet = 1; sand = 0; }
     // order of precedence: wet over sand, rock over all but wet, dirt over grass
     sand *= 1 - wet; rock *= 1 - wet * .7; const k = 1 - rock; sand *= k; dirt *= k * (1 - sand) * (1 - wet); const wsum = wet + sand + dirt + rock, sc = wsum > 1 ? 1 / wsum : 1;
@@ -273,20 +276,28 @@ const palm = (R, s) => FL.palm(R, s);
 
 // a big lighthouse waits dark until it is lit: lens, glow and beam follow the state
 // ---- landmark structures: each of the 7 big lighthouses carries a fragment of the wrecked "Dawn", the goal island holds the god's ziggurat
+// 칠한 쇠: 흰 칠에 녹이 핀 사진(rust)을 목표 색으로 물들이고 녹물·물때를 얹는다 (pbr.js). 매끈한 곡면은 Batch가 법선을 지키게 smooth
 const PAINT = {};
-function paint1(c, rough = .8, metal = 0) { const k = c + rough + metal; return PAINT[k] || (PAINT[k] = new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal, flatShading: true })); }
+const lin = c => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
+function paint1(c, rough = .8, metal = 0) { const k = c + rough + metal; if (PAINT[k]) return PAINT[k];
+  const a = lin(c).map(x => x * .82), m = wmat('rust', { a, stain: 'rust_heavy', sa: [.12, .05, .02], metal: [metal * .7, .08], rough: [rough + .1, 1], cov: .58, streak: .65, sm: 2.5, seed: a[0] * 9 });
+  m.userData.smooth = true; return (PAINT[k] = m); }
+const part = k => { const m = weathered(k); m.userData.smooth = true; return m; };
 function glowMat(c, e = 1.4) { return new THREE.MeshStandardMaterial({ color: c, emissive: new THREE.Color(c), emissiveIntensity: e, roughness: .4 }); }
+const STEEL = () => PAINT.steel || (PAINT.steel = Object.assign(photoMat('p_sheet', { a: [.3, .3, .29], metal: .85, rough: .6, m: 4, ns: .5 }), { userData: { smooth: true } }));
+const LEAF = () => PAINT.leaf || (PAINT.leaf = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(.045, .09, .03, THREE.LinearSRGBColorSpace), roughness: .7 }));
+const SOIL = () => PAINT.soil || (PAINT.soil = photoMat('dirt', { a: [.06, .045, .03] }));
 function buildPart(kind, B, g, H, MM, ox, oz, ang, solids, off, noPlinth) {
   const fx = [], cA = Math.cos(ang), sA = Math.sin(ang);
   let gy = -1e9; for (let u = -6; u <= 6; u += 3) for (let v = -6; v <= 6; v += 3) gy = Math.max(gy, H(ox + u * cA - v * sA, oz + u * sA + v * cA));
   gy = Math.max(gy, .7) + .1;
   const W = (u, v) => [ox + u * cA - v * sA, oz + u * sA + v * cA], ry = -ang;
-  const add = (geo, m, u, y, v, r = 0, s = 1) => { const [x, z] = W(u, v); B.add(geo, m, x, gy + y, z, ry + r, s); };
+  const add = (geo, m, u, y, v, r = 0, s = 1) => { const [x, z] = W(u, v); B.add(geo.index ? geo.toNonIndexed() : geo, m, x, gy + y, z, ry + r, s); };
   const mesh = (geo, m, u, y, v, rx = 0, rz = 0, r = 0) => { const [x, z] = W(u, v); const me = new THREE.Mesh(geo, m); me.position.set(x, gy + y, z); me.rotation.set(rx, ry + r, rz, 'YXZ'); me.castShadow = me.receiveShadow = true; g.add(me); return me; };
-  const white = paint1('#e6e2d8', .7), red = paint1('#b8352c', .7), dark = paint1('#2b2b32', .6, .5), rust = paint1('#7a4a32', .9, .3), steel = paint1('#8b929a', .45, .7), leaf = paint1('#4f8a3c', .9), soil = paint1('#4a3626', 1);
-  const foot = (r, h = 1.2) => add(new THREE.CylinderGeometry(r, r * 1.08, h + 1, 14), MM.stone, 0, -.5, 0);
+  const white = part('paint'), red = part('red'), dark = part('steel'), rust = part('iron'), steel = STEEL(), leaf = LEAF(), soil = SOIL(), stone = part('concrete');
+  const foot = (r, h = 1.2) => add(new THREE.CylinderGeometry(r, r * 1.08, h + 1, 24), stone, 0, -.5, 0);
   const sol = (u, v, r) => { const [x, z] = W(u, v); solids.push({ x, z, r }); };
-  if (!noPlinth) { const pr = [0, 5, 9, 9, 7.5, 6.5, 8, 10][kind]; add(new THREE.CylinderGeometry(pr, pr + 1.2, 12, 16), MM.stone, 0, -5.9, 0); }   // plinth: no floating on slopes
+  if (!noPlinth) { const pr = [0, 5, 9, 9, 7.5, 6.5, 8, 10][kind]; add(new THREE.CylinderGeometry(pr, pr + 1.2, 12, 32), stone, 0, -5.9, 0); }   // plinth: no floating on slopes
   if (kind === 1) { // 통신탑
     foot(3.2); const Hh = 22, lamp = glowMat('#ff5a3a', 2); fx.push(lamp);
     for (const [su, sv] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) for (let k = 0; k < 5; k++) { const y0 = k * Hh / 5, t0 = 1.9 * (1 - y0 / Hh * .8), t1 = 1.9 * (1 - (y0 + Hh / 5) / Hh * .8);
@@ -300,7 +311,7 @@ function buildPart(kind, B, g, H, MM, ox, oz, ang, solids, off, noPlinth) {
   } else if (kind === 2) { // 종자 저장고
     const gl = glowMat('#9be86a', .9); fx.push(gl);
     for (const [u, v] of [[-3, -2.5], [3, -2.5]]) { add(new THREE.CylinderGeometry(2.1, 2.2, 7, 18), paint1('#c9c3ae', .8), u, 3, v); add(new THREE.SphereGeometry(2.1, 14, 6, 0, 6.283, 0, 1.2), rust, u, 6.5, v); add(new THREE.CylinderGeometry(.1, .1, 2, 4), steel, u, 9.1, v); for (const y of [1.5, 3.5, 5.5]) add(new THREE.TorusGeometry(2.17, .06, 4, 24).rotateX(Math.PI / 2), steel, u, y, v); sol(u, v, 2.2); }
-    add(new THREE.BoxGeometry(5, 3.4, 3), MM.stone, 0, 1.4, -2.8 + 0); add(new THREE.BoxGeometry(1.8, 2.4, .2), dark, 0, 1.2, -1.2); add(new THREE.BoxGeometry(5.4, .3, 3.4), dark, 0, 3.2, -2.8);
+    add(new THREE.BoxGeometry(5, 3.4, 3), stone, 0, 1.4, -2.8 + 0); add(new THREE.BoxGeometry(1.8, 2.4, .2), dark, 0, 1.2, -1.2); add(new THREE.BoxGeometry(5.4, .3, 3.4), dark, 0, 3.2, -2.8);
     for (const u of [-3.4, 3.4]) { const dome = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 8, 0, 6.283, 0, Math.PI / 2), MM.glass); const [x, z] = W(u, 4); dome.position.set(x, gy, z); dome.scale.y = .8; g.add(dome);
       for (let r = -1.8; r <= 1.8; r += .9) { add(new THREE.BoxGeometry(4, .35, .5), soil, u, .15, 4 + r); add(new THREE.BoxGeometry(3.8, .35, .4), leaf, u, .5, 4 + r); }
       add(new THREE.TorusGeometry(3, .05, 4, 24, Math.PI).rotateY(0), steel, u, 0, 4); add(new THREE.TorusGeometry(3, .05, 4, 24, Math.PI).rotateY(Math.PI / 2), steel, u, 0, 4); sol(u, 4, 3); }
@@ -348,24 +359,53 @@ function buildPart(kind, B, g, H, MM, ox, oz, ang, solids, off, noPlinth) {
     for (const u of [-5, -2.5, 0, 2.5, 5]) { add(new THREE.BoxGeometry(1.3, .9, .12), cy, u, 2.6, 2.52); add(new THREE.BoxGeometry(1.5, 1.1, .08), dark, u, 2.6, 2.46); add(new THREE.BoxGeometry(1.3, .9, .12), cy, u, 2.6, -2.52); }
     for (const u of [-3.7, 1.2, 3.8]) add(new THREE.TorusGeometry(3.05, .1, 4, 24).rotateY(Math.PI / 2), steel, u, 1.3, 0);
     add(new THREE.CylinderGeometry(.5, .6, 1.2, 8), dark, -2, 4.4, 0); add(new THREE.CylinderGeometry(.5, .6, 1.2, 8), dark, 3, 4.3, .5); add(new THREE.BoxGeometry(2, 1, 1.6), dark, 8.2, 0, 1.2);
-    for (const [u, v] of [[-9, 2.5], [9.5, -2]]) add(new THREE.DodecahedronGeometry(1.2, 0), MM.stone, u, .2, v);
+    for (const [u, v] of [[-9, 2.5], [9.5, -2]]) add(new THREE.DodecahedronGeometry(1.2, 1), stone, u, .2, v);
     sol(0, 0, 3.4); sol(-4.5, 0, 2.6); sol(4.5, 0, 2.6);
   }
   return fx;
 }
+// 신과의 영토: 일곱 등대를 켜면 바닷물이 빠지며 드러나는 사암 계단 신전. 오래 잠겨 있던 아랫단에는 옛 물때(따개비·해조 자국·소금띠)가 남아 있다.
+// 4단 계단 피라미드(사방 계단), 금 머릿돌을 인 오벨리스크, 둘레 38m의 홈 기둥 열 개(셋은 부러져 윗동이 쓰러져 있다), 흩어진 돌덩이.
 function buildGoal(B, g, H, MM, solids) {
-  const gl = glowMat('#ffd978', 1.6), by = H(0, 0), stone = MM.stone, pale = paint1('#cdbf98', .85), gold = paint1('#d8b24a', .35, .7);
-  B.add(new THREE.CylinderGeometry(15, 17, 16, 20), stone, 0, by - 7.5, 0);
-  for (let t = 0; t < 4; t++) { const s = 18 - t * 4; B.add(new THREE.BoxGeometry(s, 1.5, s), t % 2 ? pale : stone, 0, by + .2 + t * 1.5, 0); }
-  for (let k = 0; k < 4; k++) { const a = k * 1.571; for (let s = 0; s < 4; s++) B.add(new THREE.BoxGeometry(2.4, .6 + s * 0, 1.4), pale, Math.cos(a) * (10.5 - s * 1.5) * 1, by - .1 + s * .45 + .1, Math.sin(a) * (10.5 - s * 1.5), -a); }
-  B.add(new THREE.BoxGeometry(2.6, 1, 2.6), gold, 0, by + 6.7, 0); B.add(new THREE.CylinderGeometry(.5, 1.1, 14, 4), pale, 0, by + 14, 0, Math.PI / 4); B.add(new THREE.ConeGeometry(.5, 1.8, 4), gold, 0, by + 22, 0, Math.PI / 4);
-  B.add(new THREE.SphereGeometry(.9, 10, 8), gl, 0, by + 24.4, 0);
-  for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, r = 38, x = Math.cos(a) * r, z = Math.sin(a) * r, y = H(x, z); B.add(new THREE.CylinderGeometry(.7, .85, 7.5, 8), pale, x, y + 3.4, z); B.add(new THREE.BoxGeometry(2, .5, 2), stone, x, y + 7.4, z, a); B.add(new THREE.SphereGeometry(.3, 6, 5), gl, x, y + 8.2, z); solids.push({ x, z, r: .9 }); }
+  const gl = glowMat('#ffd978', 1.6), by = H(0, 0), sm = o => { const m = wmat('stone_block', { a: [.33, .27, .19], stain: 'rock_wet', sa: [.07, .06, .045], cov: .52, streak: .55, moss: .5, m: 3.2, local: 1, tide: by - .6, foul: .9, salt: .7, dry: 1, bc: [.05, .065, .03], bloom: .62, ...o }); m.userData.smooth = true; return m; };
+  const stone = sm({}), pale = sm({ base: 'p_marble', a: [.46, .41, .33], m: 2.4, seed: 3 }), dark = sm({ a: [.2, .16, .11], seed: 7 });
+  const gold = Object.assign(wmat('p_sheet', { m: 3, ns: .5, a: [.62, .46, .17], stain: 'rust_heavy', sa: [.09, .1, .06], metal: [.9, .2], rough: [.35, 1], cov: .66, bc: [.08, .26, .18], bloom: .55, local: 1, tide: by - .6, dry: 1 }), { userData: { smooth: true } });
+  const RB = (w, h, d, r = .08) => new RoundedBoxGeometry(w, h, d, 2, r);
+  const R = k => h2(k, 77, 5), BA = (geo, ...r) => B.add(geo.index ? geo.toNonIndexed() : geo, ...r);   // 매끈한 법선을 지키며 한 재질로 합칠 수 있게 모두 비색인으로
+  BA(new THREE.CylinderGeometry(15, 17, 16, 48), dark, 0, by - 7.5, 0);
+  // 단: 큰 돌을 쌓은 띠로 (단마다 블록 이음이 보이게 한 줄씩 엇갈려 놓는다)
+  for (let t = 0; t < 4; t++) { const s = 18 - t * 4, y = by + .2 + t * 1.5, m = t % 2 ? pale : stone;
+    BA(RB(s - .3, 1.2, s - .3, .1), m, 0, y - .15, 0);
+    const n = Math.max(3, Math.round(s / 2.4)), w = s / n;
+    for (let side = 0; side < 4; side++) for (let k = 0; k < n; k++) { const u = -s / 2 + (k + .5 + (t % 2) * .5) * w; if (u > s / 2 - w * .3) continue; const a = side * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
+      BA(RB(w * (.96 - R(t * 40 + side * 9 + k) * .05), .34 + R(k + t) * .04, .9, .07), m, ca * u - sa * (s / 2 - .4), y + .5, sa * u + ca * (s / 2 - .4), -a); } }
+  // 사방 계단: 바닥에서 꼭대기 단까지 0.38 m씩, 양옆 난간돌
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), n = 17;
+    for (let s = 0; s < n; s++) { const r = 11.2 - s * .44, y = by - .25 + s * .38; BA(RB(2.8, .38, .5, .04), s % 3 ? stone : pale, ca * r, y, sa * r, Math.PI / 2 - a); }
+    for (const off of [-1.75, 1.75]) { const r = 7.7, geo = RB(.6, .75, 9.4, .1); geo.rotateX(Math.atan2(6.08, 7.04)); BA(geo, dark, ca * r - sa * off, by + 3.1, sa * r + ca * off, Math.PI / 2 - a); } }
+  // 꼭대기: 금 받침, 네모 오벨리스크(띠 장식), 금 머릿돌, 빛구슬
+  BA(RB(3.4, .6, 3.4, .1), stone, 0, by + 6.3, 0); BA(RB(2.6, 1, 2.6, .06), gold, 0, by + 6.95, 0);
+  BA(new THREE.CylinderGeometry(.62, 1.12, 14, 4, 6), pale, 0, by + 14.4, 0, Math.PI / 4);
+  for (const yy of [9.5, 13, 16.5]) { const t = (yy - 7.4) / 14, r = (1.12 - .5 * t) * 1.02; BA(new THREE.CylinderGeometry(r * .98, r, .22, 4), gold, 0, by + yy, 0, Math.PI / 4); }
+  BA(new THREE.ConeGeometry(.64, 1.9, 4), gold, 0, by + 22.35, 0, Math.PI / 4);
+  BA(new THREE.SphereGeometry(.9, 24, 16), gl, 0, by + 24.4, 0);
+  // 기둥 열 개: 홈 판 기둥, 주춧돌과 머리돌. 셋은 부러져 윗동이 바닥에 누워 있다
+  const flute = (h, r) => { const geo = new THREE.CylinderGeometry(r * .92, r, h, 40, 6), p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), rr = Math.hypot(x, z); if (rr > .01) { const k = 1 - .05 * Math.pow(Math.abs(Math.cos(a * 10)), .6); p.setX(i, x * k); p.setZ(i, z * k); } } geo.computeVertexNormals(); return geo; };
+  for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, r = 38, x = Math.cos(a) * r, z = Math.sin(a) * r, y = H(x, z), broken = k === 2 || k === 5 || k === 8, hh = broken ? 2.5 + R(k) * 2.5 : 7.5;
+    BA(RB(2.2, .6, 2.2, .06), dark, x, y - .2, z, a); BA(new THREE.CylinderGeometry(1, 1.05, .35, 32), stone, x, y + .25, z);
+    BA(flute(hh, .85), pale, x, y + .4 + hh / 2, z, R(k + 3) * 3);
+    if (!broken) { BA(new THREE.CylinderGeometry(1.05, .8, .45, 32), stone, x, y + 8.1, z); BA(RB(2.3, .5, 2.3, .06), stone, x, y + 8.55, z, a); BA(new THREE.SphereGeometry(.3, 12, 10), gl, x, y + 9.1, z); }
+    else { const L = 7.5 - hh, ta = a + 1.2 + R(k + 9), tx = x + Math.cos(ta) * (L / 2 + 1.4), tz = z + Math.sin(ta) * (L / 2 + 1.4), fg = flute(L, .85); fg.rotateZ(Math.PI / 2); BA(fg, pale, tx, H(tx, tz) + .55, tz, -ta);
+      BA(RB(2.3, .5, 2.3, .06), stone, tx + Math.cos(ta) * (L / 2 + 1), H(tx, tz) + .6, tz + Math.sin(ta) * (L / 2 + 1), ta + .4); }
+    solids.push({ x, z, r: .9 }); }
+  // 흩어진 돌덩이와 떨어져 나온 블록
+  for (let k = 0; k < 26; k++) { const a = R(k * 3) * 6.283, r = 12 + R(k * 5) * 22, x = Math.cos(a) * r, z = Math.sin(a) * r, s = .5 + R(k * 7) * 1.1, geo = RB(s * 1.6, s * .8, s, .08); geo.rotateZ((R(k) - .5) * .5); BA(geo, k % 3 ? stone : dark, x, H(x, z) + s * .3, z, R(k * 11) * 6); }
   solids.push({ x: 0, z: 0, r: 9 });
   return [gl];
 }
 export function setLit(lh, on) { if (!lh) return; lh.on = on; if (lh.gl) lh.gl.visible = on; lh.bm.visible = on; lh.lens.material.color.set(on ? '#fff4d0' : '#2a2a30'); if (lh.fx) for (const m of lh.fx) m.emissiveIntensity = on ? 1.4 : .04; }
-let COCO_G = null, COCO_M = null, FIB_G = null;
+let COCO_G = null, COCO_M = null, FIB_G = null, TWR_ = null;
+const TWR = new Proxy({}, { get: (_, k) => (TWR_ || (TWR_ = { white: real('plaster', { tint: '#f2ede4', m: 7, vary: .06 }), red: real('plaster', { tint: '#a8302a', m: 7, vary: .06 }), win: new THREE.MeshStandardMaterial({ color: '#2a1c10', emissive: '#ffb050', emissiveIntensity: .9, roughness: .4 }) }))[k] });
 const fiberGeo = () => { const GG = FL.grassGeo(6), l = [0, 1, 2].map(k => GG[3 + k].clone().scale(.9, .75, .9)), gm = mergeGeometries(l), n = gm.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const v = .5 + .5 * Math.min(1, gm.attributes.uv.getY(i) * 1.4); c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = v; } gm.setAttribute('color', new THREE.BufferAttribute(c, 3)); return gm; };
 export function buildIsle(I) {
   if (I.nol) return seaSite(I);   // 땅 없는 바깥 장소
@@ -401,11 +441,11 @@ export function buildIsle(I) {
   for (let i = 0; i < cnt(4, 8); i++) { const s = spot(700 + i, .35, 6, .8); if (s) gather.push({ kind: 'fiber', x: s.x, z: s.z, y: s.h }); }
   // grass clumps and wild flowers: photographed clumps on three crossed cards, merged into one mesh each
   { const GG = FL.grassGeo(6), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), parts = [], fparts = [];
-    const ntu = T === 'atoll' ? 140 : T === 'rocky' ? 260 : 900;
+    const ntu = Math.round((T === 'atoll' ? 140 : T === 'rocky' ? 300 : T === 'forest' ? 1100 : 1500) * Math.min(1.6, I.R / 11));
     for (let i = 0; i < ntu * 2 && parts.length < ntu * 3; i++) { const a = R(800 + i) * 6.283, d = Math.sqrt(R(1800 + i)) * I.R * .98, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
       if (h < (T === 'atoll' ? .75 : .5) || h > 9 || (I.pile && pileBlocks(I, x, z)) || slope(x, z) > .75 || (I.lp && Math.hypot(x - I.lp.x, z - I.lp.z) < 4.5) || !isClearOf(I, x, z)) continue;
       if (I.trail && trailQ(I, x, z).d < .7) continue;
-      const t = Math.floor(R(2600 + i) * 6), sc = (t >= 4 ? .45 : .55) + R(2800 + i) * .45, w = sc * (t === 0 ? 1.3 : 1);
+      const t = Math.floor(R(2600 + i) * 6), sc = [.4, .62, .55, .45, .32, .38][t] * (.75 + R(2800 + i) * .5), w = sc * (t === 0 ? 1.4 : 1.1);
       m4.compose(new THREE.Vector3(x, h - .03, z), q.setFromAxisAngle(up, R(3800 + i) * 6.283), new THREE.Vector3(w, sc, w));
       for (let k = 0; k < 3; k++) { const c = GG[t * 3 + k].clone().applyMatrix4(m4); c.deleteAttribute('normal'); parts.push(c); } }
     const nfl = T === 'atoll' ? 12 : T === 'rocky' ? 20 : 70;
@@ -426,14 +466,14 @@ export function buildIsle(I) {
     rockAt(k, s.x, s.h - sc * (k === 1 ? .35 : .18), s.z, R(930 + i) * 6.283, sc, .8 + R(935 + i) * .4, (R(937 + i) - .5) * .3, (R(938 + i) - .5) * .3); if (sc > .5) solids.push({ x: s.x, z: s.z, r: sc * (k === 0 ? 1.1 : .8) }); shade.push([s.x, s.z, sc * 1.3, .35]); }
   for (let i = 0; i < (I.pile ? 0 : T === 'atoll' ? 3 : 8); i++) { const a = R(8200 + i) * 6.283, d = I.R * prof(I, a) * (1.0 + R(8300 + i) * .12), x = Math.cos(a) * d, z = Math.sin(a) * d, sc = .35 + R(8400 + i) * .4;
     rockAt(9, x, H(x, z) - .25 * sc, z, R(8500 + i) * 6.283, sc, .7 + R(8550 + i) * .5); }
-  { let n = 0; for (let i = 0; i < 400 && n < (T === 'atoll' ? 30 : 60); i++) { const a = R(7700 + i) * 6.283, d = I.R * prof(I, a) * (.72 + R(7800 + i) * .34), x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z); if (h < -.3 || h > 1.2) continue;
-      const k = R(7850 + i) < .75 ? 10 : 11, sc = k === 10 ? 1.2 + R(7900 + i) * 2.2 : .6 + R(7900 + i) * .9; rockAt(k, x, h - .015 * sc, z, R(8000 + i) * 6.283, sc, 1, (R(8100 + i) - .5) * .6, (R(8150 + i) - .5) * .6); n++; }
+  { let n = 0; for (let i = 0; i < 400 && n < (T === 'atoll' ? 18 : 30); i++) { const a = R(7700 + i) * 6.283, d = I.R * prof(I, a) * (.72 + R(7800 + i) * .34), x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z); if (h < -.3 || h > 1.2) continue;
+      const k = R(7850 + i) < .7 ? 10 : 11, sc = k === 10 ? .9 + R(7900 + i) * 1.4 : .5 + R(7900 + i) * .7; rockAt(k, x, h - .015 * sc, z, R(8000 + i) * 6.283, sc, 1, (R(8100 + i) - .5) * .6, (R(8150 + i) - .5) * .6); n++; }
     for (let i = 0; i < (T === 'atoll' ? 6 : 3); i++) { const a = R(8700 + i) * 6.283, d = I.R * prof(I, a) * (.86 + R(8750 + i) * .12), x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z); if (h < .02 || h > .9) continue; rockAt(12, x, h + .01, z, R(8800 + i) * 6.283, 1 + R(8850 + i) * .6, 1, 0, (R(8860 + i) - .5) * .8); } }
   const keepClear = [I.trail && Math.atan2(I.trail.pts[0][1], I.trail.pts[0][0]), I.pier && I.pier.a].filter(v => v !== undefined && v !== false), angOff = (x, y) => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y)));
   if (T === 'rocky' && !I.pile) for (let i = 0; i < cnt(1, 3); i++) { let a = R(950 + i) * 6.283; for (const c of keepClear) if (angOff(a, c) < .6) a = c + (a > c ? .9 : -.9); const d = I.R * prof(I, a) * (1.12 + R(960 + i) * .2), hh = 2 + R(970 + i) * 3.5;
     rockAt(1, Math.cos(a) * d, -1.2, Math.sin(a) * d, R(995 + i) * 6.283, (hh + 1.2) / 1.9 * .75, 1.35, (R(996 + i) - .5) * .2, (R(997 + i) - .5) * .2); }   // sea stacks
   for (let i = 0; i < 2; i++) { const s = spot(1000 + i, .1, .45, .6, 1.02); if (!s) continue; rockAt(13, s.x, s.h - .05, s.z, R(1020 + i) * 6.283, .3 + R(1010 + i) * .25, 1, 0, (R(1030 + i) - .5) * .15); }   // driftwood
-  RS.forEach((list, k) => { if (list.length) g.add(FL.inst(RK[k], FL.solid(RK[k].startsWith('moss') ? 'moss' : RK[k], k === 13 ? { tint: '#d8cfc4' } : k === 1 ? { tint: '#b9aa9a' } : {}), list, { shadow: k < 10 || k === 13 })); });
+  RS.forEach((list, k) => { if (list.length) g.add(FL.inst(RK[k], FL.solid(RK[k].startsWith('moss') ? 'moss' : RK[k], k === 13 ? { tint: '#d8cfc4' } : k === 1 ? { tint: '#b9aa9a' } : k === 10 ? { tint: '#c8bdb0' } : {}), list, { shadow: k < 10 || k === 13 })); });
   for (let i = 0; i < cnt(3, 6); i++) { const s = spot(1100 + i, .15, 6, 1.4); if (s) gather.push({ kind: 'stone', x: s.x, z: s.z, y: s.h }); }
   for (let i = 0; i < cnt(3, 6); i++) { const s = spot(1200 + i, .2, 6, .9); if (s) gather.push({ kind: 'wood', x: s.x, z: s.z, y: s.h }); }
   // ground: crevices and the shade under trees go into the vertex colours
@@ -452,7 +492,10 @@ export function buildIsle(I) {
     if (I.pile) { const T = buildTower(I.pile.kind, g, lx, y0, lz, solids); gy = y0 + T.ly - 1.72; vane = T.vane; }   // each big lighthouse its own tower (piles.js)
     else {
     B.add(new THREE.CylinderGeometry(2.1, 2.3, .8, 12), MM.stone, lx, y0 + .3, lz);
-    const TH = I.big ? 16 : 11, tw = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.45, TH, 24, 1), MM.tower); tw.position.set(lx, y0 + .7 + TH / 2, lz); tw.rotation.y = -I.lp.a - Math.PI / 2; tw.castShadow = tw.receiveShadow = true; g.add(tw);
+    const TH = I.big ? 16 : 11, rAt = y => 1.45 - .45 * y / TH, tw = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.45, TH, 32, 1), TWR.white); tw.position.set(lx, y0 + .7 + TH / 2, lz); tw.castShadow = tw.receiveShadow = true; g.add(tw);
+    for (const [a, b] of [[.18, .3], [.55, .67]]) { const band = new THREE.Mesh(new THREE.CylinderGeometry(rAt(TH * b) + .012, rAt(TH * a) + .012, TH * (b - a), 32, 1, true), TWR.red); band.position.set(lx, y0 + .7 + TH * (a + b) / 2, lz); band.castShadow = band.receiveShadow = true; g.add(band); }
+    for (const [f, ao] of [[.12, 0], [.42, 2.2], [.78, 4.1]]) { const yy = TH * f, rr = rAt(yy), a = -I.lp.a + ao, wn = new THREE.Mesh(new THREE.BoxGeometry(.32, .5, .08), TWR.win); wn.position.set(lx + Math.cos(a) * rr, y0 + .7 + yy, lz + Math.sin(a) * rr); wn.rotation.y = -a + Math.PI / 2; g.add(wn); }
+    { const a = I.lp.a, dr = new THREE.Mesh(new THREE.BoxGeometry(.75, 1.4, .1), real('planks_dark', { grain: 'y' })); dr.position.set(lx + Math.cos(a) * 1.42, y0 + 1.4, lz + Math.sin(a) * 1.42); dr.rotation.y = -a + Math.PI / 2; g.add(dr); }
     gy = y0 + .7 + TH;
     B.add(new THREE.CylinderGeometry(1.62, 1.02, .5, 20), MM.iron, lx, gy + .05, lz);                       // corbel ring under the gallery
     B.add(new THREE.CylinderGeometry(1.68, 1.68, .12, 24), MM.iron, lx, gy + .36, lz);
