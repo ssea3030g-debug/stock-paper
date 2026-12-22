@@ -481,19 +481,35 @@ function overgrow(P, grp) {
 // every big lighthouse has a tower of its own kind; the lantern (lens and beam) sits at the returned height ly (local y)
 export function buildTower(kind, grp, x, y0, z, solids) {
   const put = (geo, m, px = 0, py = 0, pz = 0, ry = 0) => { const me = new THREE.Mesh(geo, typeof m === 'string' ? pileMat(m) : m); me.position.set(x + px, y0 + py, z + pz); me.rotation.y = ry; me.castShadow = me.receiveShadow = true; grp.add(me); return me; };
-  const cyl = (a, b, r, m, seg = 8) => { const A = new THREE.Vector3(x + a[0], y0 + a[1], z + a[2]), B = new THREE.Vector3(x + b[0], y0 + b[1], z + b[2]), me = put(new THREE.CylinderGeometry(r, r, A.distanceTo(B), seg), m);
+  const cyl = (a, b, r, m, seg = 12) => { const A = new THREE.Vector3(x + a[0], y0 + a[1], z + a[2]), B = new THREE.Vector3(x + b[0], y0 + b[1], z + b[2]), me = put(new THREE.CylinderGeometry(r, r, A.distanceTo(B), seg), m);
     me.position.copy(A).add(B).multiplyScalar(.5); me.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); return me; };
-  const glass = (r, h, y, seg = 16) => { put(new THREE.CylinderGeometry(r, r, h, seg, 1, true), 'glass', 0, y, 0); for (let k = 0; k < seg; k += 2) { const a = k / seg * TAU; cyl([Math.cos(a) * r, y - h / 2, Math.sin(a) * r], [Math.cos(a) * r, y + h / 2, Math.sin(a) * r], .06, 'iron', 4); } };
+  // 등명기 방: 유리벽 + 세로 창살 + 위아래·가운데 띠 + 받침 턱
+  const glass = (r, h, y, seg = 16) => { put(new THREE.CylinderGeometry(r, r, h, seg * 2, 1, true), 'glass', 0, y, 0);
+    for (let k = 0; k < seg; k++) { const a = k / seg * TAU; cyl([Math.cos(a) * r, y - h / 2, Math.sin(a) * r], [Math.cos(a) * r, y + h / 2, Math.sin(a) * r], .045, 'iron2', 6); }
+    for (const [yy, t] of [[y - h / 2, .09], [y, .035], [y + h / 2, .09]]) put(new THREE.TorusGeometry(r, t, 6, seg * 4).rotateX(Math.PI / 2), 'iron2', 0, yy, 0);
+    put(new THREE.CylinderGeometry(r + .08, r + .12, .45, seg * 2), 'paint', 0, y - h / 2 - .22, 0); };
+  // 전망대 난간: 기둥 + 손잡이·중간 두 줄, 바닥 판 테두리
+  const gallery = (r, y, n = 28) => { put(new THREE.TorusGeometry(r, .05, 6, 64).rotateX(Math.PI / 2), 'iron2', 0, y + 1.05, 0); put(new THREE.TorusGeometry(r, .03, 6, 64).rotateX(Math.PI / 2), 'iron2', 0, y + .55, 0);
+    for (let k = 0; k < n; k++) { const a = k / n * TAU; cyl([Math.cos(a) * r, y, Math.sin(a) * r], [Math.cos(a) * r, y + 1.05, Math.sin(a) * r], .03, 'iron2', 6); }
+    put(new THREE.TorusGeometry(r + .02, .09, 4, 64).rotateX(Math.PI / 2), 'iron', 0, y + .02, 0); for (let k = 0; k < n; k += 2) { const a = k / n * TAU; cyl([Math.cos(a) * (r - .9), y - .9, Math.sin(a) * (r - .9)], [Math.cos(a) * r, y - .05, Math.sin(a) * r], .06, 'iron', 6); } };   // 받침 까치발
+  // 아랫단 문: 문틀·널문·경첩·문 위 처마, 바깥 쪽(+z)을 본다
+  const door = (d, w = 1.1, h = 2.1, ry = 0) => { const c = Math.sin(ry), q = Math.cos(ry), at = (u, yy, v) => [u * q + v * c, yy, -u * c + v * q];
+    const fr = put(new THREE.BoxGeometry(w + .3, h + .2, .25), 'iron2', ...at(0, h / 2 + .1, d)); fr.rotation.y = ry;
+    const pn = put(new THREE.BoxGeometry(w, h, .12), photoMat('planks_dark', { a: [.06, .045, .035], m: 1.2, grain: 'y' }), ...at(0, h / 2, d + .1)); pn.rotation.y = ry;
+    for (const yy of [.35, h - .35]) { const hg = put(new THREE.BoxGeometry(w * .7, .07, .03), 'iron', ...at(-w * .12, yy, d + .17)); hg.rotation.y = ry; }
+    const eave = put(new THREE.BoxGeometry(w + .7, .1, .7), 'iron2', ...at(0, h + .35, d + .3)); eave.rotation.y = ry; eave.rotation.x = .12; };
   const vane = put(new THREE.BoxGeometry(.9, .18, .03), 'iron'); let ly = 20, foot = 3;
   if (kind === 0) {        // a red-and-white lattice radio mast, the lamp in a gallery under a white radome
     const Ht = 30, w = u => 3.4 - u * 2.3;
     for (let k = 0; k < 10; k++) { const ya = k * Ht / 10, yb = (k + 1) * Ht / 10, wa = w(ya / Ht), wb = w(yb / Ht), m = k % 2 ? 'red' : 'paint';
       for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) cyl([sx * wa, ya, sz * wa], [sx * wb, yb, sz * wb], .16, m);
       for (const [ax, az, bx, bz] of [[1, 1, -1, 1], [-1, 1, -1, -1], [-1, -1, 1, -1], [1, -1, 1, 1]]) { cyl([ax * wa, ya, az * wa], [bx * wb, yb, bz * wb], .07, m); cyl([bx * wa, ya, bz * wa], [ax * wb, yb, az * wb], .07, m); } }
-    put(new THREE.CylinderGeometry(2.8, 2.6, .35, 24), 'iron', 0, Ht + .1, 0); put(new THREE.TorusGeometry(2.75, .05, 4, 32).rotateX(Math.PI / 2), 'iron', 0, Ht + 1.2, 0);
+    put(new THREE.CylinderGeometry(2.8, 2.6, .35, 32), 'iron', 0, Ht + .1, 0); gallery(2.75, Ht + .28);
+    for (let y = 1; y < Ht; y += .45) { const ww = w(y / Ht); cyl([ww * .7, y, ww + .05], [ww * .7 + .5, y, ww + .05], .025, 'iron', 6); } cyl([w(0) * .7, 0, w(0) + .05], [w(1) * .7, Ht, w(1) + .05], .04, 'iron', 6); cyl([w(0) * .7 + .5, 0, w(0) + .05], [w(1) * .7 + .5, Ht, w(1) + .05], .04, 'iron', 6);   // 사다리
+    put(new THREE.BoxGeometry(2.4, 2.4, 2.4), 'paint', 0, 1.2, 0); door(1.22);
     glass(1.5, 2.4, Ht + 1.6); ly = Ht + 1.6;
-    put(new THREE.SphereGeometry(2.2, 24, 14), 'paint', 0, Ht + 4.6, 0); cyl([0, Ht + 6.6, 0], [0, Ht + 13, 0], .08, 'iron'); put(new THREE.SphereGeometry(.25, 8, 6), 'glow:#ff5a3a', 0, Ht + 13.2, 0);
-    for (const [a, h] of [[.3, 18], [2.4, 24], [4.4, 12]]) put(new THREE.CylinderGeometry(1.1, 1.1, .5, 16).rotateZ(Math.PI / 2), 'paint', Math.cos(a) * w(h / Ht), h, Math.sin(a) * w(h / Ht), -a);   // microwave horns
+    put(new THREE.SphereGeometry(2.2, 40, 24), 'paint', 0, Ht + 4.6, 0); put(new THREE.CylinderGeometry(1.7, 1.7, .25, 32), 'iron2', 0, Ht + 2.95, 0); cyl([0, Ht + 6.6, 0], [0, Ht + 13, 0], .08, 'iron'); put(new THREE.SphereGeometry(.25, 8, 6), 'glow:#ff5a3a', 0, Ht + 13.2, 0);
+    for (const [a, h] of [[.3, 18], [2.4, 24], [4.4, 12]]) put(new THREE.CylinderGeometry(1.1, 1.1, .5, 32).rotateZ(Math.PI / 2), 'paint', Math.cos(a) * w(h / Ht), h, Math.sin(a) * w(h / Ht), -a);   // microwave horns
     vane.position.set(x, y0 + Ht + 12, z); foot = 3.6;
   } else if (kind === 1) { // a tapered concrete tower lost under ivy, a greenhouse lantern, a seed for a finial
     const Ht = 24; put(new THREE.CylinderGeometry(2.2, 3.4, Ht, 32), 'vine', 0, Ht / 2, 0);
@@ -504,8 +520,8 @@ export function buildTower(kind, grp, x, y0, z, solids) {
     for (let k = 0; k < 60; k++) { const a = R() * TAU, r = 1 + R() * 1.8; lc.add(x + Math.cos(a) * 2.9, y0 + Ht + .6 + R() * 2.2, z + Math.sin(a) * 2.9, .25 + R() * .3, .9); }   // creeping up the glass
     lc.build(grp); lc0.build(grp);
     for (let y = 2; y < Ht; y += 4) put(new THREE.TorusGeometry(3.4 - y / Ht * 1.2 + .05, .1, 4, 40).rotateX(Math.PI / 2), 'iron', 0, y, 0);
-    put(new THREE.CylinderGeometry(3, 3, .5, 8), 'iron', 0, Ht + .25, 0); glass(2.6, 3.2, Ht + 2.1, 8); ly = Ht + 2.1;
-    put(new THREE.ConeGeometry(2.9, 2.4, 8, 1, true), 'glass', 0, Ht + 4.9, 0); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; cyl([Math.cos(a) * 2.6, Ht + 3.7, Math.sin(a) * 2.6], [0, Ht + 6.1, 0], .06, 'iron', 4); }
+    put(new THREE.CylinderGeometry(3.3, 3, .5, 32), 'iron', 0, Ht + .25, 0); gallery(3.2, Ht + .5, 32); glass(2.6, 3.2, Ht + 2.3, 8); door(3.45); ly = Ht + 2.3;
+    put(new THREE.ConeGeometry(2.9, 2.4, 8, 1, true), 'glass', 0, Ht + 5.1, 0); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; cyl([Math.cos(a) * 2.6, Ht + 3.7, Math.sin(a) * 2.6], [0, Ht + 6.1, 0], .06, 'iron', 4); }
     const seed = put(new THREE.SphereGeometry(.8, 16, 10), 'brass', 0, Ht + 6.9, 0); seed.scale.set(1, 1.6, 1);
     vane.position.set(x, y0 + Ht + 8.6, z); foot = 3.6;
   } else if (kind === 2) { // a square white ward tower in two stages, red crosses on every face, a green-cross beacon on the roof
@@ -513,9 +529,12 @@ export function buildTower(kind, grp, x, y0, z, solids) {
     for (const [w, h] of st) { put(new THREE.BoxGeometry(w, h, w), 'paint', 0, y + h / 2, 0); put(new THREE.BoxGeometry(w + .3, .45, w + .3), 'red', 0, y + h - .3, 0);
       for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, c = Math.cos(a), s = Math.sin(a), d = w / 2 + .05;
         put(new THREE.BoxGeometry(.12, w * .5, w * .16), 'red', c * d, y + h * .62, s * d, -a); put(new THREE.BoxGeometry(.12, w * .16, w * .5), 'red', c * d, y + h * .62, s * d, -a);
-        for (let yy = y + 1.6; yy < y + h * .4; yy += 2.2) put(new THREE.BoxGeometry(.1, .8, w * .7), 'glow:#a8e8c0', c * d, yy, s * d, -a).material.emissiveIntensity = .3; }
+        for (let yy = y + 1.6; yy < y + h * .4; yy += 2.2) { put(new THREE.BoxGeometry(.1, .8, w * .7), 'glow:#a8e8c0', c * d, yy, s * d, -a).material.emissiveIntensity = .3; put(new THREE.BoxGeometry(.16, .12, w * .74), 'iron2', c * (d + .03), yy - .46, s * (d + .03), -a); put(new THREE.BoxGeometry(.16, .1, w * .74), 'iron2', c * (d + .03), yy + .45, s * (d + .03), -a);
+          for (let u = -1; u <= 1; u += .5) put(new THREE.BoxGeometry(.14, .8, .05), 'iron2', c * (d + .02) - s * u * w * .35, yy, s * (d + .02) + c * u * w * .35, -a); } }
       y += h; }
-    put(new THREE.BoxGeometry(4.8, .4, 4.8), 'iron', 0, y + .2, 0); put(new THREE.BoxGeometry(3.4, 2.8, 3.4), 'glass', 0, y + 1.8, 0); ly = y + 1.8;
+    put(new THREE.BoxGeometry(4.8, .4, 4.8), 'iron', 0, y + .2, 0); door(2.75);
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, c = Math.cos(a), s2 = Math.sin(a); for (let u = -2.2; u <= 2.21; u += .55) cyl([c * 2.25 - s2 * u, y + .4, s2 * 2.25 + c * u], [c * 2.25 - s2 * u, y + 1.4, s2 * 2.25 + c * u], .025, 'iron2', 6);
+      cyl([c * 2.25 - s2 * 2.25, y + 1.4, s2 * 2.25 + c * -2.25], [c * 2.25 + s2 * 2.25, y + 1.4, s2 * 2.25 + c * 2.25], .045, 'iron2', 6); cyl([c * 2.25 - s2 * 2.25, y + .9, s2 * 2.25 + c * -2.25], [c * 2.25 + s2 * 2.25, y + .9, s2 * 2.25 + c * 2.25], .03, 'iron2', 6); }   // 옥상 난간 put(new THREE.BoxGeometry(3.4, 2.8, 3.4), 'glass', 0, y + 1.8, 0); ly = y + 1.8;
     for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) cyl([sx * 1.7, y + .4, sz * 1.7], [sx * 1.7, y + 3.2, sz * 1.7], .1, 'iron');
     put(new THREE.BoxGeometry(4.4, .35, 4.4), 'paint', 0, y + 3.4, 0); put(new THREE.BoxGeometry(2.2, .6, .7), 'glow:#5aff9a', 0, y + 4, 0); put(new THREE.BoxGeometry(.7, .6, 2.2), 'glow:#5aff9a', 0, y + 4, 0);
     vane.position.set(x, y0 + y + 5, z); foot = 3.9;
@@ -523,15 +542,16 @@ export function buildTower(kind, grp, x, y0, z, solids) {
     const Ht = 26; put(new THREE.CylinderGeometry(.9, 1.1, Ht, 16), 'axle', 0, Ht / 2, 0);
     for (let k = 0; k < 9; k++) { const y = 1 + k * 2.9, ro = 4.6 - k * .33, g = { ro, dp: .45, N: Math.round(ro * 5), ph: k * .37 }; put(gearGeo(g, .45), k % 2 ? 'iron2' : 'iron', 0, y, 0);
       for (let s = 0; s < 4; s++) { const a = s * TAU / 4 + k; cyl([Math.cos(a) * 1, y + .3, Math.sin(a) * 1], [Math.cos(a) * (ro - .6), y + .3, Math.sin(a) * (ro - .6)], .14, 'iron', 6); } }
-    put(new THREE.CylinderGeometry(2.4, 2.4, .4, 32), 'brass', 0, Ht + .2, 0); glass(1.7, 2.6, Ht + 1.7, 12); ly = Ht + 1.7;
-    for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; cyl([Math.cos(a) * 1.75, Ht + .4, Math.sin(a) * 1.75], [Math.cos(a) * 1.75, Ht + 3, Math.sin(a) * 1.75], .07, 'brass', 4); }
-    put(new THREE.ConeGeometry(2.4, 3.2, 24), 'copper', 0, Ht + 4.7, 0); const face = put(new THREE.CylinderGeometry(1.5, 1.5, .2, 32).rotateX(Math.PI / 2), 'paint', 0, Ht - 2.2, 4.75);
+    put(new THREE.CylinderGeometry(2.6, 2.4, .4, 48), 'brass', 0, Ht + .2, 0); gallery(2.5, Ht + .4); glass(1.7, 2.6, Ht + 1.9, 12); ly = Ht + 1.9;
+    for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; cyl([Math.cos(a) * 1.78, Ht + .4, Math.sin(a) * 1.78], [Math.cos(a) * 1.78, Ht + 3.2, Math.sin(a) * 1.78], .05, 'brass', 6); }
+    put(new THREE.ConeGeometry(2.4, 3.2, 48), 'copper', 0, Ht + 4.9, 0); put(new THREE.SphereGeometry(.35, 16, 10), 'brass', 0, Ht + 6.6, 0);
+    for (let k = 0; k < 12; k++) { const a = k / 12 * TAU, me = put(new THREE.BoxGeometry(.08, .32, .05), 'iron', Math.sin(a) * 1.25, Ht - 2.2 + Math.cos(a) * 1.25, 4.87); me.rotation.z = -a; }   // 시각 눈금 const face = put(new THREE.CylinderGeometry(1.5, 1.5, .2, 32).rotateX(Math.PI / 2), 'paint', 0, Ht - 2.2, 4.75);
     put(new THREE.BoxGeometry(.12, 1.1, .1), 'iron', 0, Ht - 1.8, 4.9); put(new THREE.BoxGeometry(.8, .12, .1), 'iron', .35, Ht - 2.2, 4.9); put(new THREE.CylinderGeometry(1.7, 1.7, .25, 32).rotateX(Math.PI / 2), 'brass', 0, Ht - 2.2, 4.6);
     cyl([0, Ht - 2.2, .9], [0, Ht - 2.2, 4.5], .25, 'axle');
     vane.position.set(x, y0 + Ht + 6.8, z); foot = 4.8;
   } else if (kind === 4) { // a Tesla coil: a stack of glazed insulators wound with copper, the lamp in a glass ball inside a great toroid
     const Ht = 22; for (let y = 0; y < Ht; y += .9) put(new THREE.CylinderGeometry(2.2 - y / Ht * .6, 1.6 - y / Ht * .5, .55, 24), 'ceramic', 0, y + .3, 0);
-    put(new THREE.CylinderGeometry(1.2, 1.4, Ht, 16), 'axle', 0, Ht / 2, 0);
+    put(new THREE.CylinderGeometry(1.2, 1.4, Ht, 24), 'axle', 0, Ht / 2, 0); put(new THREE.CylinderGeometry(2.8, 3.1, 1, 40), 'concrete', 0, .5, 0); door(2.95, 1, 1.9);
     { const pts = []; for (let f = 0; f <= 1; f += .002) { const a = f * TAU * 16, r = 2.35 - f * .6; pts.push(new THREE.Vector3(x + Math.cos(a) * r, y0 + 1 + f * (Ht - 3), z + Math.sin(a) * r)); }
       const me = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 1200, .12, 6), pileMat('copper')); me.castShadow = true; grp.add(me); }
     put(new THREE.SphereGeometry(2, 24, 16), 'glass', 0, Ht + 2.2, 0); ly = Ht + 2.2;
@@ -541,21 +561,24 @@ export function buildTower(kind, grp, x, y0, z, solids) {
     vane.position.set(x, y0 + Ht + 9, z); foot = 3;
   } else if (kind === 5) { // a ship's mast: yards with furled sails, rigging, a crow's nest holding the lamp, a black flag at the truck
     const Ht = 32; put(new THREE.CylinderGeometry(.5, .95, Ht, 16), 'wood', 0, Ht / 2, 0);
-    const canvas = new THREE.MeshStandardMaterial({ color: '#d8ccb0', roughness: 1 });
+    const canvas = photoMat('linen', { a: [.42, .36, .27], m: 1.5 });
     for (const [y, L] of [[12, 14], [20, 10]]) { put(new THREE.CylinderGeometry(.3, .3, L, 10).rotateZ(Math.PI / 2), 'wood', 0, y, 0); put(new THREE.CylinderGeometry(.55, .55, L * .9, 10).rotateZ(Math.PI / 2), canvas, 0, y - .7, 0);
       for (const s of [-1, 1]) { cyl([s * L / 2, y, 0], [s * 6.5, 0, 3.5], .03, 'axle', 3); cyl([s * L / 2, y, 0], [s * 6.5, 0, -3.5], .03, 'axle', 3); } }
     put(new THREE.CylinderGeometry(1.9, 1.6, 1.6, 20, 1, true), 'wood', 0, 25.2, 0).material.side = THREE.DoubleSide; put(new THREE.CylinderGeometry(1.9, 1.9, .2, 20), 'wood', 0, 24.4, 0);
-    put(new THREE.CylinderGeometry(1.0, 1.0, 1.4, 12, 1, true), 'glass', 0, 26.6, 0); ly = 26.6;
+    glass(1.0, 1.4, 26.6, 8); ly = 26.6;
     put(new THREE.ConeGeometry(1.3, 1, 12), 'brass', 0, 27.8, 0);
-    const flag = put(new THREE.BoxGeometry(3, 1.8, .05), new THREE.MeshStandardMaterial({ color: '#111114', roughness: .9, side: THREE.DoubleSide }), 1.6, Ht - .9, 0); flag.rotation.y = .2;
-    put(new THREE.BoxGeometry(.9, .9, .06), new THREE.MeshStandardMaterial({ color: '#e8e4d8' }), 1.6, Ht - .9, .05);
+    const flag = put(new THREE.BoxGeometry(3, 1.8, .05), photoMat('linen', { a: [.012, .012, .014], m: 1, side: THREE.DoubleSide }), 1.6, Ht - .9, 0); flag.rotation.y = .2;
+    put(new THREE.BoxGeometry(.9, .9, .06), photoMat('linen', { a: [.6, .57, .5], m: 1 }), 1.6, Ht - .9, .05);
+    for (const s of [-1, 1]) for (let y = 2; y < 23; y += .55) { const u = y / 24; cyl([s * (6.5 - u * 5.6) - .1, y, 3.5 - u * 3.1], [s * (6.5 - u * 5.6) - .1, y, -(3.5 - u * 3.1)], .015, 'axle', 4); }   // 줄사다리 가로줄
     vane.position.set(x, y0 + Ht + .5, z); foot = 1.4;
   } else if (kind === 6) { // a cryo pod stood on end, frost on its shoulders and windows glowing down its length, a cold lamp in its glass crown
     const Ht = 24, r = 2.8; put(new THREE.CapsuleGeometry(r, Ht - 2 * r, 10, 40), 'hull', 0, Ht / 2, 0);
     for (let y = 2; y < Ht - 3; y += 2.6) { put(new THREE.TorusGeometry(r + .04, .12, 4, 40).rotateX(Math.PI / 2), 'iron', 0, y, 0);
       for (let k = 0; k < 3; k++) { const a = k * TAU / 3 + y * .3, w = put(new THREE.BoxGeometry(.2, 1.4, .9), 'glow:#8fe6ff', Math.cos(a) * (r - .02), y + 1.3, Math.sin(a) * (r - .02), -a); w.material.emissiveIntensity = .9; } }
     for (const a of [.4, 2.5, 4.4]) cyl([Math.cos(a) * 4, 0, Math.sin(a) * 4], [Math.cos(a) * 2.6, Ht * .6, Math.sin(a) * 2.6], .35, 'iron');
-    put(new THREE.CylinderGeometry(2.2, 2.6, .5, 24), 'iron', 0, Ht + .1, 0); put(new THREE.SphereGeometry(2, 24, 14, 0, TAU, 0, Math.PI / 2), 'glass', 0, Ht + .3, 0); ly = Ht + 1.2;
+    put(new THREE.CylinderGeometry(3.2, 2.6, .5, 48), 'iron', 0, Ht + .1, 0); gallery(3.1, Ht + .35, 32); put(new THREE.SphereGeometry(2, 40, 20, 0, TAU, 0, Math.PI / 2), 'glass', 0, Ht + .3, 0); ly = Ht + 1.2;
+    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; put(new THREE.TorusGeometry(2.02, .045, 6, 40, Math.PI / 2).rotateY(a), 'iron2', 0, Ht + .3, 0); }   // 유리 돔 살
+    put(new THREE.BoxGeometry(1.9, 2.7, 2.2), 'hull', 0, 1.35, r - .5); door(r + .62, 1.1, 2.1); put(new THREE.BoxGeometry(1.8, .3, 1.2), 'concrete', 0, .15, r + 1.1);   // 들어가는 문간
     vane.position.set(x, y0 + Ht + 3, z); foot = 4.2;
   }
   solids.push({ x, z, r: foot });

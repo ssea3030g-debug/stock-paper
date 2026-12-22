@@ -8,6 +8,8 @@ import { mat, mesh } from './kit.js';
 import { weathered, wmat, photoMat } from './pbr.js';
 // 실사 생물(주인공·생물 스레드의 critters.js). 아직 올라가지 않은 판에서도 장소가 서도록 없으면 예전 모양을 쓴다
 const CR = await import('./critters.js').catch(() => null);
+// 사람: 주인공과 같은 실사 인체(castaway.js)에 옷 색·두건·머리색만 바꿔 입힌다. 없으면 예전 덩어리 모형
+const CA = await import('./castaway.js').catch(() => null), HB = CA ? await fetch(new URL('hero.json', import.meta.url)).then(r => r.json()).then(d => d.bones.map(b => b[0])).catch(() => null) : null;
 
 // —— 장소 목록 —— k: 해역(등대 번호 0~6), edge: 가장자리 방위. type: 섬 지형('sea' = 땅 없이 바다 위). R: 섬 반지름
 // kind: gather(재료) · wreck(난파선) · challenge(도전) · move(이동·특수) · market(시장·이야기)
@@ -154,7 +156,8 @@ function barrelM(g, x, y, z, r = .3, h = .8, M2, lay) { const M = mats(), b = ne
   const m = new THREE.Mesh(bd, M2 || M.hullDark); sh(m); b.add(m); for (const yy of [-.32, .32]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r * .97, .02, 4, 16).rotateX(Math.PI / 2), M.iron); ring.position.y = yy * h; b.add(ring); }
   b.position.set(x, y + (lay ? r : h / 2), z); if (lay) b.rotation.z = Math.PI / 2; b.rotation.y = lay || 0; g.add(b); return b; }
 // 사람 자리표시(NPC 단계 전): 두건·외투·막대 — 어둠 속 실루엣이 읽히게 단순한 덩어리
-function figure(o = {}) { const g = new THREE.Group(), cl = cloth(o.coat || '#4a3a2e', false), sk = new THREE.MeshStandardMaterial({ color: '#b07a58', roughness: .9 });
+function figure(o = {}) { if (CA && HB) try { return person(o); } catch (e) { console.warn('person', e); }
+  const g = new THREE.Group(), cl = cloth(o.coat || '#4a3a2e', false), sk = new THREE.MeshStandardMaterial({ color: '#b07a58', roughness: .9 });
   const body = sh(new THREE.Mesh(new THREE.CylinderGeometry(.2, .32, 1.05, 8).translate(0, .62, 0), cl)); g.add(body);
   const head = sh(new THREE.Mesh(new THREE.SphereGeometry(.15, 10, 8), sk)); head.position.y = 1.32; g.add(head);
   const hat = sh(new THREE.Mesh(o.hat === 'hood' ? new THREE.SphereGeometry(.19, 10, 8, 0, 6.283, 0, 1.9) : new THREE.CylinderGeometry(.08, .3, .14, 12), new THREE.MeshStandardMaterial({ color: o.hatC || '#3a2c1e', roughness: 1 }))); hat.position.y = o.hat === 'hood' ? 1.33 : 1.45; g.add(hat);
@@ -162,6 +165,31 @@ function figure(o = {}) { const g = new THREE.Group(), cl = cloth(o.coat || '#4a
   if (o.staff) { const st = sh(new THREE.Mesh(new THREE.CylinderGeometry(.025, .03, 1.8, 5), mats().hullDark)); st.position.set(.18, .9, .32); g.add(st); }
   g.userData.idle = (t, s) => { head.rotation.y = Math.sin(t * .5 + s) * .5; body.scale.y = 1 + Math.sin(t * 1.6 + s) * .012; };
   return g; }
+// 실사 사람: 앞(+x)을 보게 돌려 세우고, 숨쉬기·둘러보기는 주인공의 서 있는 동작을 그대로 쓴다
+let PN = 0;
+function person(o = {}) {
+  const n = PN++, h = (n * 0.618) % 1, c = CA.makeCastaway(), g = new THREE.Group(), P = c.parts;
+  c.frame('idle0'); c.heading = Math.PI / 2; c.root.rotation.y = c.heading; g.add(c.root);
+  // 옷: 긴소매 외투색, 바지는 외투보다 어둡고 덜 붉게
+  const coat = new THREE.Color(o.coat || '#4a3a2e'), hsl = {}; coat.getHSL(hsl); const top = new THREE.Color().setHSL(hsl.h, hsl.s * .8, Math.min(.62, hsl.l * 1.35 + .06)), bot = new THREE.Color().setHSL((hsl.h + .55 * (n % 2)) % 1, .12, .16 + .1 * h);
+  c.setOutfit({ top: { sleeve: 'long', color: '#' + top.getHexString() }, bottom: { length: n % 3 ? 'long' : 'short', color: '#' + bot.getHexString() } });
+  // 재질은 사람마다 따로 만들어지므로(clone하면 옷 구역 셰이더가 빠진다) 색만 바꾼다. 사람마다 살빛·머리색이 다르다
+  const skin = [[.78, .70, .64], [.66, .52, .42], [.5, .37, .28], [.86, .76, .68], [.42, .29, .21]][n % 5]; P.body.material.color.setRGB(...skin, THREE.LinearSRGBColorSpace);
+  const old = /#[c-f][0-9a-f][c-f]/i.test(o.hatC || '') && o.hat === 'hood', hair = old ? [.55, .53, .5] : [[.22, .18, .16], [.05, .04, .035], [.32, .2, .1], [.12, .08, .06]][n % 4];
+  P.hair.material.color.setRGB(...hair, THREE.LinearSRGBColorSpace);
+  P.scarf.visible = false;      // 붉은 목수건은 주인공 표시
+  const bones = P.body.skeleton.bones, head = bones[HB.indexOf('head')];
+  if (o.hat === 'hood') {
+    P.hat.visible = P.band.visible = false;
+    // 두건: 머리를 감싸고 얼굴 쪽이 열린 천. 어깨로 흘러내리는 자락까지
+    const hm = cloth(o.hatC || '#3a2c1e', true), hood = new THREE.Mesh(new THREE.SphereGeometry(.128, 20, 14, Math.PI * .75, Math.PI * 1.5, 0, Math.PI * .66), hm);
+    hood.geometry.scale(1, 1.08, 1.06).translate(0, .085, -.004); const cape = new THREE.Mesh(new THREE.CylinderGeometry(.125, .21, .24, 20, 1, true, Math.PI * .25, Math.PI * 1.5), hm); cape.position.set(0, -.07, -.03);
+    for (const m of [hood, cape]) { m.castShadow = true; m.receiveShadow = true; head.add(m); }
+  } else { if (o.hatC) P.hat.material.color.set(o.hatC).lerp(new THREE.Color('#ffffff'), .35); P.band.visible = n % 2 === 0; }
+  if (o.staff) { const st = sh(new THREE.Mesh(new THREE.CylinderGeometry(.022, .028, 1.8, 10), mats().hullDark)); st.position.set(-.3, .9, .12); c.root.add(st); }
+  let t0 = null; c.update(.016, c.heading, 0); for (let i = 0; i < 30; i++) c.update(.05, c.heading, i * .05);
+  g.userData.idle = (t, s) => { const dt = t0 === null ? .016 : t - t0; t0 = t; if (dt > 0 && dt < 1) c.update(dt, c.heading, t + s * 1.7); };
+  g.userData.person = c; return g; }
 // 둥둥 떠 있는 것: 파도에 맞춰 위아래·기울기
 const bob = (o, t, s, a = .08) => { o.position.y = (o.userData.y0 ?? (o.userData.y0 = o.position.y)) + Math.sin(t * 1.1 + s) * a; o.rotation.x = Math.sin(t * .9 + s * 2) * a * .35; o.rotation.z = Math.cos(t * .8 + s) * a * .35; };
 // 흐린 연기·김 입자(카드 몇 장) — 가스, 김, 물보라에 함께 쓴다
