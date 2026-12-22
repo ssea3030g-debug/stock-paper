@@ -47,7 +47,7 @@ const hemi = new THREE.HemisphereLight('#ffffff', '#333333', 0);   // 번개가 
 scene.add(key, key.target, hemi);
 const SKY = createSky(renderer, scene), SEA = createSea(renderer, scene, SKY); POST = new Post(renderer, scene, camera);
 resize();
-const starsM = stars(1400, 3, { px: 2.6 }); starsM.material.uniforms.k.value = 0; scene.add(starsM);
+const starsM = stars(1400, 3, { px: 1.7 * Math.min(2, devicePixelRatio) }); starsM.material.uniforms.k.value = 0; scene.add(starsM);
 SEA.hide.add(starsM);
 const ATM = createAtmos({ scene, SKY, key, hemi, SEA, POST, stars: starsM, camera }); ATM.update(0, true); window.__ATM = ATM; window.__SEA = SEA; window.__SKY = SKY; window.__R = renderer; window.__POST = POST; window.__look = { wait: () => Promise.all([lookReady, POST.ready, allPhotos(), ...Object.values(SKY.tex).map(t => t.p)]) }; window.__atmosAdopt = m => ATM.adopt(m);
 

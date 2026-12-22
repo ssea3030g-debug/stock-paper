@@ -61,6 +61,8 @@ if (!SC.__look) {
  }
  #endif
 ` + SC.lights_physical_pars_fragment;
+  // 면이 해를 등지면 요철 법선이 해를 보더라도 빛을 받지 않는다 (그림자 얼룩 방지)
+  SC.lights_fragment_begin = SC.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= smoothstep( .0, .16, dot( nonPerturbedNormal, directLight.direction ) );');
   SC.lights_physical_fragment = `#ifndef NO_WEATHER
  weather(-vViewPosition, normal, diffuseColor.rgb, roughnessFactor, metalnessFactor, totalEmissiveRadiance);
 #endif

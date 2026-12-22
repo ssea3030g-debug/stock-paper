@@ -1,7 +1,7 @@
 // 바다: 4단 파도 타일(waves.js) + 하늘 환경맵 반사 + 뗏목·섬의 평면 비침 + 물살·거품 시뮬레이션 + 얕은 물·밀려오는 파도
 import * as THREE from 'three';
 import { Waves, CASC, height } from './waves.js';
-import { GLSL_SKY } from './sky.js';
+import { GLSL_HOR } from './sky.js';
 import { GLSL_LK, uLk } from './look.js';
 const F = x => { const s = String(+x.toFixed(6)); return /[.e]/.test(s) ? s : s + '.'; };
 const casc = (n, body) => CASC.slice(0, n).map((c, i) => body(i, `mat2(${F(c.c)},${F(-c.s)},${F(c.s)},${F(c.c)})`, c)).join('\n');
@@ -23,7 +23,7 @@ ${casc(3, (i, m, c) => `{ mat2 M=${m}; vec3 d=textureLod(uDisp[${i}],M*p/${F(c.L
   // 모래톱으로 밀려 올라오는 물
   float sw=sin(uLk[0].x*.8+dS*.35)*.5+.5; D.y+=smoothstep(4.,0.,abs(dS))*(.02+.05*sw);
   vP=p; vW=vec3(p.x+D.x,D.y,p.y+D.z); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
-const FS = `precision highp float; precision highp int; precision highp sampler2D; in vec3 vW; in vec2 vP; in float vSh; out vec4 o; uniform samplerCube uEnv; ${GLSL_SKY} ${COMMON}
+const FS = `precision highp float; precision highp int; precision highp sampler2D; in vec3 vW; in vec2 vP; in float vSh; out vec4 o; uniform samplerCube uEnv; uniform vec3 uSunD; ${COMMON} ${GLSL_HOR}
 uniform sampler2D uRefl; uniform mat4 uReflVP; uniform float uReflOn,uFogD,uRain,uCap; uniform vec3 uBody,uKeyC; uniform vec3 lp[6],lc[6]; uniform int nL;
 ${NOISE}
 vec3 env(vec3 d,float r){ return textureLod(uEnv,d,max(0.,7.2+log2(max(r*r,.0008)))).rgb; }
@@ -63,7 +63,7 @@ ${casc(4, (i, m, c) => `{ mat2 M=${m}; vec4 t=texture(uSl[${i}],M*vP/${F(c.L)});
     if(dS<14.&&dS>-3.){ float wob=(vn(vec3(vP*.22,T*.05))-.5)*2.2, x=dS+wob; float ph=T*.13; for(int k=0;k<2;k++){ float q=fract(ph+float(k)*.5), at=(1.-q)*8.-.4; f=max(f,smoothstep(.55+q*.5,.0,abs(x-at))*smoothstep(0.,.3,q)*(.35+.65*smoothstep(.3,.7,vn(vec3(vP*.5,float(k)*9.+floor(ph+float(k)*.5)))))*.8); f=max(f,smoothstep(at+2.6,at,x)*step(at,x)*q*.38); } f=max(f,smoothstep(.9,.0,abs(x-.1))*.62); }
     if(f>.004){ float g1=clamp(f*1.5,0.,.95), a=smoothstep(1.-g1,1.45-g1*.6,n+.22)*.78; a+=f*.10*n1; vec3 lampE=vec3(0.); if(nL>0){ vec3 q=lp[0]-vW; lampE=lc[0]/max(dot(q,q),.2)*.3; } vec3 fc=(textureLod(uEnv,vec3(0.,1.,0.),6.).rgb*.62+uKeyC*max(uLk[1].y,.08)*.20+lampE*.32)*(.55+.6*n); c=mix(c,fc,a); A=mix(A,1.,a); } }
   // 먼 바다는 수평선 하늘빛으로 스민다
-  vec3 hd=normalize(vec3(-V.x,.004,-V.z)); float fg=1.-exp(-uFogD*uFogD*dist*dist); fg=max(fg,(1.-exp(-dist*dist/3.2e6))*.75); if(fg>.003)c=mix(c,skyRad(hd)*.86,fg); A=mix(A,1.,fg);
+  vec3 hd=normalize(vec3(-V.x,.004,-V.z)); float fg=1.-exp(-uFogD*uFogD*dist*dist); fg=max(fg,(1.-exp(-dist*dist/3.2e6))*.75); if(fg>.003)c=mix(c,mix(horizon(uEnv,hd),hazeC(-V),uHaze),fg); A=mix(A,1.,fg);
   o=vec4(min(c,vec3(40.))/max(A,.001),A); }`;
 // 물살: r 높이, g 앞 높이, b 거품
 const RIP = `precision highp float; precision highp sampler2D; in vec2 q; out vec4 o; uniform sampler2D tex; uniform vec2 uShift,uH; uniform vec4 uC,uR0,uR1; uniform vec4 uSpl[8]; uniform float uN,rk,uOn; ${HULL}

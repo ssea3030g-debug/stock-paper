@@ -80,14 +80,14 @@ export function house(o) {
 }
 
 export function crate(s = .8) {
-  const m = real('planks_dark', { m: .9, grain: 'x' });
+  const m = real('planks', { m: .9, grain: 'x' });
   const b = new THREE.Mesh(new THREE.BoxGeometry(s, s, s).translate(0, s / 2, 0), m); b.castShadow = b.receiveShadow = true; return b;
 }
 export function barrel(r = .35, h = .9) {
   const g = new THREE.CylinderGeometry(r * .92, r * .92, h, 24, 6); const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / h, k = 1 + .09 * (1 - 4 * y * y); pos.setX(i, pos.getX(i) * k); pos.setZ(i, pos.getZ(i) * k); }
   g.translate(0, h / 2, 0); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, real('planks_dark', { m: .8, grain: 'y' })); m.castShadow = m.receiveShadow = true; return m;
+  const m = new THREE.Mesh(g, real('planks', { m: .8, grain: 'y', tint: '#b8a898' })); m.castShadow = m.receiveShadow = true; return m;
 }
 
 // —— Pixel flame: 4-frame atlas, billboard, emissive ——

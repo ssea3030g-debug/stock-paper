@@ -9,7 +9,7 @@ export const DAY_SEC = 360, SEASON_DAYS = 3;
 export const SEASONS = ['봄', '여름', '가을', '겨울'];
 const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k, C = (r, g, b) => new THREE.Color(r, g, b);
 const tab = (T, x) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x < T[i][0]) return mix(T[i - 1][1], T[i][1], (x - T[i - 1][0]) / (T[i][0] - T[i - 1][0])); return T[T.length - 1][1]; };
-const RAD = Math.PI / 180;
+const RAD = Math.PI / 180, _b = (k, ...c) => c.map(x => x * k);
 
 // 높이(도): 해는 -.06에 올라와 .56에 지고, 달은 .57~.97
 const SUN = [[-.07, -5], [0, 6], [.06, 15], [.14, 33], [.25, 50], [.34, 38], [.42, 20], [.47, 9.5], [.5, 4.2], [.53, .6], [.57, -5]], MOON = [[.56, -3], [.62, 13], [.70, 28], [.78, 36], [.88, 24], [.94, 9], [.98, -3]];
@@ -69,11 +69,11 @@ export function createAtmos({ scene, SKY, key, hemi, SEA, POST, stars, camera })
     const wDusk = ss(.37, .475, pc) * (1 - ss(.545, .635, p)) * (pc > .3 ? 1 : 0), wNight = p > .5 && p <= .92 ? ss(.545, .635, p) * (1 - ss(.885, .92, p) * .5) : pc < 0 ? .5 * (1 - ss(-.08, -.02, pc)) : 0, wDawn = pc < .2 && pc > -.13 ? (pc < 0 ? 1 - wNight : 1 - ss(.045, .15, pc)) : p > .885 ? 1 - wNight : 0, wNoon = Math.max(0, 1 - wDusk - wNight - wDawn);
     const lum = wDawn * .95 * mix(.35, 1, ss(-.08, .02, pc)) + wNoon * 1.35 + wDusk * mix(1, .32, ss(.5, .575, p)) + wNight * .125;       // 하늘 전체의 밝기
     const cl = ss(.25, .8, wx.cloud), g = Math.min(1, grey), zk = ZN.sky, tint = (k, a = 1) => [k * mix(1, zk.r * se.sky.r, a), k * mix(1, zk.g * se.sky.g, a), k * mix(1, zk.b * se.sky.b, a)];
-    const azS = Math.atan2(sun.z, sun.x), azM = Math.atan2(moon.z, moon.x), azB = Math.atan2(B.z, B.x), nightTint = mix(1, .8, wNight), gl = lum * mix(1.05, .62, gloom), gc = [gl * nightTint, gl * mix(1, .95, wNight), gl * mix(1, 1.25, wNight)], fl = 1 + ZN.flash * (1.2 + 3 / Math.max(lum, .1) * .4);
+    const azS = Math.atan2(sun.z, sun.x), azM = Math.atan2(moon.z, moon.x), azB = Math.atan2(B.z, B.x), nightTint = mix(1, .8, wNight), gl = lum * mix(1.1, .82, gloom), gc = [gl * nightTint, gl * mix(1, .95, wNight), gl * mix(1, 1.25, wNight)], fl = 1 + ZN.flash * (1.2 + 3 / Math.max(lum, .1) * .4);
     const G = (k) => { const t = tint(k, .8); return [t[0] * gc[0] / gl, t[1] * gc[1] / gl, t[2] * gc[2] / gl]; }, stormW = Math.max(ss(.4, 1, wet) * .85, storm * .9);
     SKY.set([
       { n: 'dawn', w: wDawn * (1 - g), az: azS, c: tint(.95 * mix(.35, 1, ss(-.08, .02, pc))) },
-      { n: 'noon', w: wNoon * (1 - g) * (1 - cl), az: azS, c: tint(1.35) }, { n: 'noon2', w: wNoon * (1 - g) * cl, az: azS, c: tint(1.25) },
+      { n: 'noon', w: wNoon * (1 - g) * (1 - cl), az: azS, c: tint(1.35).map((v, i) => v * [.94, 1.01, 1.13][i]) }, { n: 'noon2', w: wNoon * (1 - g) * cl, az: azS, c: tint(1.25) },
       { n: 'dusk', w: wDusk * (1 - g), az: azS, c: tint(mix(1, .32, ss(.5, .575, p))) }, { n: 'night', w: wNight * (1 - g), az: azM, c: tint(.125) },
       { n: 'grey', w: g * (1 - stormW), az: azB, c: G(gl * fl) }, { n: 'storm', w: g * stormW, az: azB, c: G(gl * fl * .95) },
     ]);
@@ -88,9 +88,9 @@ export function createAtmos({ scene, SKY, key, hemi, SEA, POST, stars, camera })
     lk.set(2, hs[0] * .8, hs[1] * .8, hs[2] * .8, 1); lk.set(3, ha[0], ha[1], ha[2], mix(70, 26, ss(1.5, 3.2, wx.fog)));
     lk.set(0, undefined, st.rain, snowy * .95, 0); lk.set(1, B.x, B.y, B.z, key.intensity); lk.set(4, se.leaf.r, se.leaf.g, se.leaf.b, se.autumn); lk.set(5, undefined, undefined, .35 + wet * .5, ZN.flash);
     // 바다
-    const U = SEA.u, zs = ZN.sea; U.uBody.value.setRGB(.0085 * zs.r * se.sea.r, .0205 * zs.g * se.sea.g, .0265 * zs.b * se.sea.b); U.uKeyC.value.copy(key.color).multiplyScalar(key.intensity); U.uFogD.value = D * .8; U.uRain.value = st.rain;
-    POST.exposure = (wDawn * 1.0 + wNoon * .74 + wDusk * mix(.92, 1.15, ss(.5, .57, p)) + wNight * 1.75) * mix(1, 1.12, gloom); POST.u.sat.value = mix(1.04, .9, Math.max(gloom, wNight * .3)); st.exp = POST.exposure;
-    stars.material.uniforms.k.value = wNight * wNight * (1 - g) * (1 - cl * .6) * .30;
+    const U = SEA.u, zs = ZN.sea; U.uBody.value.setRGB(..._b(1 + wNoon * .5, .0085 * zs.r * se.sea.r, .0205 * zs.g * se.sea.g, .0265 * zs.b * se.sea.b)); SKY.u.uHaze.value = Math.min(1, ss(.0055, .02, D)); SKY.u.uHazeK.value = mix(16, 3.2, ss(.008, .024, D)); U.uKeyC.value.copy(key.color).multiplyScalar(key.intensity); U.uFogD.value = D * .8; U.uRain.value = st.rain;
+    POST.exposure = (wDawn * 1.0 + wNoon * 1.12 + wDusk * mix(1.0, 1.3, ss(.5, .57, p)) + wNight * 1.75) * mix(1, 1.5, gloom); POST.u.sat.value = mix(1.04 + wNoon * .08, .92, Math.max(gloom, wNight * .3)); st.exp = POST.exposure;
+    stars.material.uniforms.k.value = wNight * wNight * (1 - g) * (1 - cl * .6) * .9;
     drops.visible = st.rain > .02; drops.material.opacity = .30 * st.rain; drops.material.color.setRGB(st.amb * 1.1, st.amb * 1.2, st.amb * 1.35);
     fall.visible = se.fall.amt > .01;
     if (!force) { const tn = performance.now() / 1000; if (fall.visible) fall.userData.update(tn); if (drops.visible) { drops.position.set(camera.position.x, camera.position.y - 8, camera.position.z); drops.userData.update(tn, [-3 - 8 * storm, 0]); } }

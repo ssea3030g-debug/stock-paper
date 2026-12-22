@@ -127,8 +127,8 @@ function mats() {
     wood: mat(cobbles(24, 24, { seed: 8, cols: ['#2a1a12', '#3e2818', '#5a3c22', '#74502e'] })),
     trunk: new THREE.MeshStandardMaterial({ map: texOf(trunkP.done(), { repeat: [1, 1] }), roughness: 1 }),
     bark: new THREE.MeshStandardMaterial({ map: texOf(barkP.done()), roughness: 1 }),
-    frond: (() => { const t = texOf(frondP.done()); return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .25, alphaTest: .5, side: THREE.DoubleSide }); })(),
-    tuft: (() => { const t = texOf(tuftP.done()); return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .25, alphaTest: .5, side: THREE.DoubleSide }); })(),
+    frond: (() => { const t = texOf(frondP.done()); return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, alphaTest: .5, side: THREE.DoubleSide }); })(),
+    tuft: (() => { const t = texOf(tuftP.done()); return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, alphaTest: .5, side: THREE.DoubleSide }); })(),
     fiber: new THREE.MeshStandardMaterial({ map: texOf(fibP.done()), alphaTest: .5, side: THREE.DoubleSide }),
     leafA: detail(new THREE.MeshStandardMaterial({ color: '#3f8048', vertexColors: true, roughness: 1, emissive: '#16301e' }), 'leaf'),
     leafB: new THREE.MeshStandardMaterial({ color: '#2e6440', roughness: 1, flatShading: false, emissive: '#10261a' }),
@@ -196,7 +196,7 @@ function detail(m, kind) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   vec3 wn = normalize(vWN);
   const float DOT = 18.;                                             // tiny world-space pixels (the sea uses 14 per metre)
-  vec3 P = (floor(vWP * DOT) + .5) / DOT;
+  vec3 P = vWP;
   float rk = ${kind === 'ground' ? 'smoothstep(.3, .55, 1. - wn.y) * smoothstep(.15, .5, vWP.y)' : '1.'};
   float r0 = relief(P); const float E = 1. / DOT;
   vec3 gr = vec3(relief(P + vec3(E,0,0)) - r0, relief(P + vec3(0,E,0)) - r0, relief(P + vec3(0,0,E)) - r0) / E;
@@ -207,8 +207,7 @@ function detail(m, kind) {
   diffuseColor.rgb *= cav;
   ${kind === 'leaf' ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .9, .5), rk * smoothstep(.55, .85, pn.y) * smoothstep(.35, .6, fb(P * .9)));   // moss on ledges'}
   ${kind === 'ground' ? 'diffuseColor.rgb *= mix(.86 + .28 * fb(P * 2.4) + (h31(P * 7.31) - .5) * .12, 1., rk);' : ''}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= cav;')
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n { vec3 q = sqrt(max(gl_FragColor.rgb, 0.)); q = floor(q * 14. + h31(P * 9.17)) / 14.; gl_FragColor.rgb = q * q; }   // each dot one flat colour, dithered');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= cav;');
     other?.(sh);
   };
   Object.defineProperty(m, 'onBeforeCompile', { get: () => mine, set: f => { other = f; }, configurable: true });
@@ -396,7 +395,7 @@ export function buildIsle(I) {
   const geo = new THREE.PlaneGeometry(ext * 2, ext * 2, N, N).rotateX(-Math.PI / 2), p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, heightAt(I, p.getX(i), p.getZ(i), false, true));
   geo.computeVertexNormals();
-  const gt = paint(I, ext), ground = new THREE.Mesh(geo, detail(new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: new THREE.Color('#ffffff'), emissiveIntensity: .22, roughness: 1 }), 'ground')); groundMats.add(ground.material); window.__atmosAdopt?.(ground.material); ground.receiveShadow = true; ground.castShadow = true; if (!I.pile) g.add(ground);
+  const gt = paint(I, ext), ground = new THREE.Mesh(geo, detail(new THREE.MeshStandardMaterial({ map: gt, emissiveMap: gt, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, roughness: 1 }), 'ground')); groundMats.add(ground.material); window.__atmosAdopt?.(ground.material); ground.receiveShadow = true; ground.castShadow = true; if (!I.pile) g.add(ground);
   const solids = [], gather = [];
   // spot finder: tries random points matching a height / slope band
   const spot = (k, hMin, hMax, sMax, rMax = 1.05) => { for (let tries = 0; tries < 14; tries++) { const a = R(k * 7 + tries) * 6.283, d = Math.sqrt(R(k * 7 + tries + 900)) * I.R * rMax, x = Math.cos(a) * d, z = Math.sin(a) * d, h = H(x, z);
