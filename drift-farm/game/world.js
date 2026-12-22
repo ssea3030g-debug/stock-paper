@@ -2,6 +2,7 @@
 // their sectors and reshapes the islands and the currents; the structure (start on the southern rim, the god's land in the middle) stays.
 // Sail time is the unit: ~1700 m between neighbouring lighthouses is about three minutes under sail.
 import * as THREE from 'three';
+import { uLk, GLSL_LK } from './look.js';
 import { h2 } from './px.js';
 import { placeSites } from './sites.js';
 
@@ -90,9 +91,9 @@ export function save() { try { localStorage.setItem('drift-world', JSON.stringif
 export function createWall(scene) {
   const mk = (sc, off, rad) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 170, 128, 1, true).translate(0, 83, 0), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
-    uniforms: { t: { value: 0 }, flash: { value: 0 }, open: { value: 0 }, cam: { value: new THREE.Vector3() }, sc: { value: sc }, off: { value: off }, tint: { value: new THREE.Color('#ffffff') } },
+    uniforms: { uLk, t: { value: 0 }, flash: { value: 0 }, open: { value: 0 }, cam: { value: new THREE.Vector3() }, sc: { value: sc }, off: { value: off }, tint: { value: new THREE.Color('#ffffff') } },
     vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-    fragmentShader: `uniform float t,flash,open,sc,off; uniform vec3 cam,tint; varying vec2 vUv; varying vec3 vW;
+    fragmentShader: `${GLSL_LK} uniform float t,flash,open,sc,off; uniform vec3 cam,tint; varying vec2 vUv; varying vec3 vW;
       float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       float fbm(vec2 p){float a=0.,w=.5;for(int i=0;i<5;i++){a+=n(p)*w;p*=2.03;w*=.5;}return a;}
@@ -105,8 +106,8 @@ export function createWall(scene) {
         float a=prof*smoothstep(.18,.55,dens+prof*.4);
         float d=length(vW.xz-cam.xz), far=1.-smoothstep(900.,3400.,d);
         a*=far*(1.-open)*.97;
-        vec3 col=mix(vec3(.012,.015,.035),vec3(.13,.14,.24),smoothstep(.3,.9,dens))*tint;
-        col=mix(col,vec3(.30,.34,.46),(1.-smoothstep(0.,.07,vUv.y))*.4);
+        vec3 amb=mix(uLk[3].rgb,vec3(dot(uLk[3].rgb,vec3(.33))),.4); vec3 col=amb*mix(.10,.62,smoothstep(.3,.9,dens))*tint;
+        col=mix(col,amb*.9,(1.-smoothstep(0.,.07,vUv.y))*.4);
         col+=vec3(.55,.65,1.)*flash*smoothstep(.35,1.,c2)*(.4+.6*vUv.y);
         col+=vec3(.9,.95,1.)*flash*pow(max(0.,1.-abs(fract(ax*.18+off)-.5)*14.),3.)*step(.5,fract(sin(floor(t*.5)+off)*91.7))*(.3+.7*vUv.y)*1.4;
         gl_FragColor=vec4(col,a);
