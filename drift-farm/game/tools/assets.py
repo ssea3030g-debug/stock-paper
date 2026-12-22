@@ -9,7 +9,7 @@ T = {
   'planks': 'weathered_brown_planks', 'planks_grey': 'wood_planks_grey', 'planks_dark': 'dark_wooden_planks', 'planks_paint': 'distressed_painted_planks', 'wood': 'rough_wood', 'wood_fine': 'fine_grained_wood', 'driftwood': 'bark_willow_02',
   'bark': 'pine_bark', 'bark_palm': 'palm_tree_bark', 'bark_smooth': 'bark_platanus',
   'cliff': 'rock_face_03', 'rock': 'rock_boulder_dry', 'rock_wet': 'low_tide_rocks', 'rock_mossy': 'mossy_rock', 'rock_dark': 'dark_rock', 'seaside': 'seaside_rock',
-  'sand': 'coast_sand_05', 'sand_wet': 'damp_beach_sand', 'grass': 'leafy_grass', 'grass_dry': 'withered_grass', 'forest': 'forest_leaves_02', 'dirt': 'brown_mud_leaves_01', 'mud': 'brown_mud_dry', 'gravel': 'gravel_floor_02', 'coral': 'coral_ground_02', 'snow': 'snow_02',
+  'sand': 'sand_03', 'sand_wet': 'damp_beach_sand', 'grass': 'leafy_grass', 'grass_dry': 'withered_grass', 'forest': 'forest_leaves_02', 'dirt': 'brown_mud_leaves_01', 'mud': 'brown_mud_dry', 'gravel': 'gravel_floor_02', 'coral': 'coral_ground_02', 'snow': 'snow_02',
   'rust': 'rusty_metal_02', 'rust_paint': 'rusty_painted_metal', 'rust_heavy': 'rust_coarse_01', 'iron_sheet': 'rusty_corrugated_iron', 'metal': 'metal_plate_02', 'metal_blue': 'blue_metal_plate', 'grate': 'metal_grate_rusty',
   'linen': 'rough_linen', 'burlap': 'hessian_230', 'denim': 'denim_fabric', 'leather': 'brown_leather',
   'stone_wall': 'old_stone_wall', 'stone_block': 'large_sandstone_blocks_01', 'brick': 'red_brick_03', 'plaster': 'worn_plaster_wall', 'concrete': 'concrete_wall_008', 'cobble': 'cobblestone_floor_08', 'roof': 'roof_slates_02', 'thatch': 'thatch_roof_angled',
