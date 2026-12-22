@@ -79,7 +79,11 @@ void main(){
   vec3 mx=texture(uLmMix,vUv1).rgb, sk=texture(uLmSky,vUv1).rgb; sk*=sk*SK; float ao=mx.g; vec3 lp=mx.r*mx.r*LK*uLampTint;
 #else
   vec3 sk=vBake.rgb*vBake.rgb*SK; float ao=vBake.a; vec3 lp=vLampB*vLampB*LK;
+#ifdef ROPE
+  sk*=2.3; lp*=2.;
 #endif
+#endif
+  lp*=1.25;
 #ifdef WET
   float wet=mx.b; float grain=lum(alb); wet=clamp(wet*1.15-(1.-smoothstep(.02,.22,grain))*.0,0.,1.); alb*=mix(vec3(1.),vec3(.36,.33,.31),wet); rough=mix(rough,.16+.22*rough*rough,wet); N=normalize(mix(N,Ng,wet*.35));
 #endif
@@ -125,7 +129,7 @@ float sunk(vec3 P,vec3 L){ return 1.; }
 void main(){
   float dist=length(cameraPosition-vW); vec3 V=(cameraPosition-vW)/dist; vec2 s=vec2(0.), s1=vec2(0.); float var=.0006, v1=0.;
 ${casc(4, (i, m, c) => `{ mat2 M=${m}; vec4 t=texture(uSl[${i}],M*vP/${f(c.L)}); vec2 q=t.xy*M; ${i < 2 ? 's' : 's1'}+=q; ${i < 2 ? 'var' : 'v1'}+=max(t.w-dot(t.xy,t.xy),0.); }`)}
-  float d=raftD(vP), w=calm(d), nr=smoothstep(3.,0.,d); s=mix(s,uPlane.xy+(s-uPlane.xy)*w,nr); var*=mix(1.,w*w,nr); float w1=mix(1.,.55+.45*w,nr); s+=s1*w1; var+=v1*w1*w1;
+  float d=raftD(vP), w=calm(d), nr=smoothstep(3.,0.,d); s=mix(s,uPlane.xy+(s-uPlane.xy)*w,nr); var*=mix(1.,w*w,nr); float w1=mix(1.,.82+.18*w,nr); s+=s1*w1; var+=v1*w1*w1;
   // 뗏목 가장자리에서 번지는 잔물결
   { vec2 g=vec2(raftD(vP+vec2(.02,0.))-d,raftD(vP+vec2(0.,.02))-d)/.02; float n=vn(vec3(vP*2.1,uTime*.35)); s+=g*sin(d*30.-uTime*5.5+n*7.)*.075*exp(-d*2.6)*smoothstep(0.,.05,d)*(.3+n); }
   float sig=sqrt(var*.5); vec3 N=normalize(vec3(-s.x,1.,-s.y)); float nv0=dot(N,V); vec2 vh=normalize(V.xz);
@@ -136,11 +140,11 @@ ${casc(4, (i, m, c) => `{ mat2 M=${m}; vec4 t=texture(uSl[${i}],M*vP/${f(c.L)});
   refl/=max(W,1e-4); Fs/=max(W,1e-4);
   vec3 R=reflect(-V,N); R.y=abs(R.y)+.004; R=normalize(R);
   // 뗏목 반사
-  float fr=smoothstep(16.,9.,length(vW.xz-uRaft.xy)); 
+  float fr=smoothstep(4.2,1.1,d);
   if(fr>0.){ vec3 lo=vec3(uRaft.x-1.6,uPlane.w,uRaft.y-1.7), hi=vec3(uRaft.x+1.6,uPlane.w+1.55,uRaft.y+1.7); vec3 inv=1./R, a=(lo-vW)*inv, b=(hi-vW)*inv; vec3 mn=min(a,b), mxx=max(a,b); float t=max(max(mn.x,mn.y),mn.z), te=min(min(mxx.x,mxx.y),mxx.z); fr*=smoothstep(-.25,.05,te-max(t,0.)); t=clamp(t,.03,8.)+.12; vec4 pq=uReflVP*vec4(vW+R*t,1.); vec2 ruv=pq.xy/pq.w*.5+.5;
-    if(pq.w>0.&&all(greaterThan(ruv,vec2(0.)))&&all(lessThan(ruv,vec2(1.)))){ vec4 rf=textureLod(uRefl,ruv,uReflLod+clamp(log2(1.+rr*rr*t*90.),0.,5.)); rf.rgb=min(rf.rgb,vec3(14.)); refl=mix(refl,rf.rgb/max(rf.a,.02)*Fs,clamp(rf.a*fr,0.,1.)); } }
+    if(pq.w>0.&&all(greaterThan(ruv,vec2(0.)))&&all(lessThan(ruv,vec2(1.)))){ vec4 rf=textureLod(uRefl,ruv,uReflLod+clamp(log2(1.+rr*rr*t*130.),0.,5.)); rf.rgb=min(rf.rgb,vec3(14.)); refl=mix(refl,rf.rgb/max(rf.a,.02)*Fs,clamp(rf.a*fr,0.,1.)); } }
   // 물속에서 올라오는 빛: 깊은 청록, 물마루에서 조금 밝다
-  float up=clamp(.5+vW.y*1.1,0.,1.6); vec3 E=sh(vec3(0.,1.,0.)); float shade=smoothstep(-.1,.9,d); vec3 body=E*vec3(.010,.026,.030)*(.45+up*.9)*(.25+.75*shade); body+=sh(normalize(vec3(-V.x,.3,-V.z)))*vec3(.006,.024,.024)*up*pow(clamp(1.-abs(nv0),0.,1.),2.)*shade;
+  float up=clamp(.5+vW.y*1.1,0.,1.6); vec3 E=sh(vec3(0.,1.,0.)); float shade=smoothstep(-.1,.9,d); vec3 body=E*vec3(.009,.016,.019)*(.45+up*.9)*(.25+.75*shade); body+=sh(normalize(vec3(-V.x,.3,-V.z)))*vec3(.005,.016,.017)*up*pow(clamp(1.-abs(nv0),0.,1.),2.)*shade;
   vec3 c=refl+body*(1.-Fs);
   // 등불: 물결 하나하나에 맺히는 반짝임
   { vec3 Lv=uLampW-vW; float r2=dot(Lv,Lv); vec3 L=Lv*inversesqrt(r2), H=normalize(L+V); float a=clamp(sig*1.3,.045,.4), nh=clamp(dot(N,H),0.,1.), nl=max(dot(N,L),0.), vh2=clamp(dot(V,H),0.,1.); float F=.02+.98*pow(1.-vh2,5.);

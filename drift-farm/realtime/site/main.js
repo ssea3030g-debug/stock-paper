@@ -7,7 +7,7 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (x, a, b) => Math.mi
 const fail = m => { $('msg').textContent = m; $('bar').hidden = true; };
 
 // ---------- 불러오기 ----------
-const files = ['raft.json', 'raft.bin']; let got = 0, total = 13e6;
+let got = 0, total = 13e6;
 async function load(url, as) {
   const r = await fetch('./' + url); if (!r.ok) throw Error(url + ' ' + r.status);
   const rd = r.body.getReader(), parts = []; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; $('bar').firstChild.style.width = Math.min(97, got / total * 100) + '%'; }
@@ -40,7 +40,7 @@ async function main() {
   const uClip = { value: -99 }, uRaftInv = { value: new THREE.Matrix3() }, T8 = { uint8: Uint8Array, int8: Int8Array, uint16: Uint16Array, uint32: Uint32Array };
   const view = ([o, n, t]) => new T8[t](bin, o, n);
   const SPEC = {
-    wood: ['wood', { WET: 1, DECK: 1 }, [1.05, .93, .8], 1.2], pole: ['wood', { WET: 1 }, [.8, .66, .52], 1], soil: ['soil', {}, [.45, .4, .36], 1.5], planter: ['planter', {}], bucket: ['bucket', {}], crate: ['crate', {}],
+    wood: ['wood', { WET: 1, DECK: 1 }, [1.05, .93, .8], 1.2], pole: ['wood', { WET: 1 }, [.72, .60, .48], 1.7], soil: ['soil', {}, [.45, .4, .36], 1.5], planter: ['planter', {}], bucket: ['bucket', {}], crate: ['crate', {}],
     weed: ['weed', { LEAF: 1 }], lantern: ['lantern', { METAL: 1 }], rope: [null, { ROPE: 1 }], ropeH: [null, { ROPE: 1 }], boulder: ['boulder', { FAR: 1 }], tower: [null, { TOWER: 1, FAR: 1 }], glass: [null, {}],
   };
   let glass;
@@ -85,11 +85,12 @@ async function main() {
 
   // ---------- 카메라 조작 ----------
   const TG = V3(.12, .62, -.4), base = V3(-.95, 1.62, 5.7).sub(TG), sp = new THREE.Spherical().setFromVector3(base), cur = { th: sp.theta, ph: sp.phi, r: sp.radius }, to = { ...cur }; let vth = 0, vph = 0, lastTouch = -99;
+  if (innerWidth < innerHeight) cur.r = to.r = sp.radius * 1.4;
   const pts = new Map(); let pinch = 0;
   canvas.addEventListener('pointerdown', e => { try { canvas.setPointerCapture(e.pointerId); } catch {} pts.set(e.pointerId, [e.clientX, e.clientY]); vth = vph = pinch = 0; });
   canvas.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; const k = 2.6 / Math.min(innerWidth, innerHeight);
-    if (pts.size === 1) { vth = -dx * k; vph = -dy * k * .7; to.th += vth; to.ph += vph; } else { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) to.r *= pinch / d; pinch = d; } });
-  const up = e => { pts.delete(e.pointerId); pinch = 0; }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+    if (pts.size === 1) { lastTouch = e.timeStamp; vth = -dx * k; vph = -dy * k * .7; to.th += vth; to.ph += vph; } else { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) to.r *= pinch / d; pinch = d; } });
+  const up = e => { if (e.timeStamp - lastTouch > 70) vth = vph = 0; pts.delete(e.pointerId); pinch = 0; }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', e => { e.preventDefault(); to.r *= Math.exp(e.deltaY * .001); }, { passive: false }); addEventListener('contextmenu', e => e.preventDefault());
 
   // ---------- 한 프레임 ----------
@@ -106,7 +107,7 @@ async function main() {
   const m4 = new THREE.Matrix4(), fwd = V3(0, 0, 0), look = V3(0, 0, 0), c3 = V3(0, 0, 0);
   function frame(t, dt) {
     R.info.reset(); U.uTime.value = t; physics(t, dt);
-    if (!pts.size) { to.th += vth; to.ph += vph; const k = Math.exp(-dt * 4); vth *= k; vph *= k; }
+    if (!pts.size) { to.th += vth; to.ph += vph; const k = Math.exp(-dt * 9); vth *= k; vph *= k; }
     to.ph = clamp(to.ph, .82, 1.50); to.r = clamp(to.r, 2.6, 13); const k = 1 - Math.exp(-dt * 9); cur.th += (to.th - cur.th) * k; cur.ph += (to.ph - cur.ph) * k; cur.r += (to.r - cur.r) * k;
     look.copy(TG); look.y += .01 * Math.sin(t * 1.3) + pose.h * .35; cam.position.setFromSphericalCoords(cur.r, cur.ph, cur.th).add(TG); cam.position.x += .05 * Math.sin(t * .37); cam.position.y += .018 * Math.sin(t * 1.6) + pose.h * .25; cam.position.y = Math.max(cam.position.y, height(cam.position.x, cam.position.z, t) + .3);
     cam.up.set(0, 1, 0); cam.lookAt(look); cam.rotateZ(.006 * Math.sin(t * .9)); cam.updateMatrixWorld(); scene.updateMatrixWorld();

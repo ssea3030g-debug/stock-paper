@@ -4,8 +4,8 @@ const G = 9.81, NW = 48;
 export const CASC = [
   { L: 41, rot: 0, lo: 1.4, hi: 5.6, slope: .0095 },
   { L: 11.3, rot: .62, lo: 1.5, hi: 5.6, slope: .0210 },
-  { L: 3.1, rot: -.47, lo: 1.5, hi: 5.6, slope: .0130 },
-  { L: .83, rot: 1.13, lo: 1.5, hi: 13, slope: .0060 },
+  { L: 3.1, rot: -.47, lo: 1.5, hi: 5.6, slope: .0160 },
+  { L: .83, rot: 1.13, lo: 1.5, hi: 21, slope: .0190, p: .9 },
 ];
 export const CHOP = .95, WIND = Math.atan2(-.64, .76);
 function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -16,7 +16,7 @@ CASC.forEach((c, ci) => {
     // 타일은 rot만큼 돌아가 있으므로 바람 방향도 그만큼 되돌려 비교한다
     const d = Math.cos(Math.atan2(m, n) - (WIND - c.rot)); if (d < -.75) continue;
     const spread = .55 + .45 * d, k = q * K, long = Math.exp(-Math.pow(.36 / k, 2));
-    cand.push({ n, m, k, w: spread * long / (q * q) });            // 옥타브마다 기울기 분산이 고르게
+    cand.push({ n, m, k, w: spread * long / q ** (c.p || 2) });            // 옥타브마다 기울기 분산이 고르게
   }
   // 무게에 비례해 뽑는다
   c.waves = []; let tot = cand.reduce((s, x) => s + x.w, 0);
