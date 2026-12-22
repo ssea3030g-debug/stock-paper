@@ -13,7 +13,7 @@ import { W as WRLD, initWorld, loadSave, save, createWall, zoneIdx, zoneBlend, l
 import { createAtmos } from './atmos.js';
 import { createSites, siteIcon } from './sites.js';
 import { createShip, ITEMS as SHIP_ITEMS, HULLS } from './ship.js';
-import { SM, regrain as shipRegrain, swapIn as shipSwap, fitBox as shipFit, holderOf as shipHolder, only as shipOnly } from './shipmat.js';
+import { SM, regrain as shipRegrain, swapIn as shipSwap, fitBox as shipFit, holderOf as shipHolder, only as shipOnly, cloneHeld as shipClone } from './shipmat.js';
 { const sv = loadSave(new URLSearchParams(location.search).get('seed')); initWorld(sv.seed, sv.lit); save(); }   // the fixed sea of this world
 import { createIntro, loadShip } from './intro.js';
 import { createProg } from './prog.js';
@@ -91,8 +91,8 @@ ship.onRebuild();
 // —— Shared props for the stream ——
 const proto = {   // 떠다니는 판자·상자·통: 사진 질감 판자와 실사 모델(오기 전에는 단순한 모양)
   plank: shipRegrain(box(1.1, .06, .2, SM.deck[2])),
-  crate: shipSwap(shipHolder(box(.55, .55, .55, SM.deck[0])), 'wooden_crate_01', m => shipFit(m, .62)),
-  barrel: shipSwap(shipHolder(box(.4, .55, .4, SM.beam)), 'wooden_barrels_01', m => { shipFit(shipOnly(m, 'wooden_barrels_01_barrel02'), 0, { h: .62 }); }),
+  crate: shipSwap(shipRegrain(shipHolder(box(.55, .55, .55, SM.deck[0]))), 'wooden_crate_01', m => shipFit(m, .62)),
+  barrel: shipSwap(shipRegrain(shipHolder(box(.4, .55, .4, SM.beam))), 'wooden_barrels_01', m => { shipFit(shipOnly(m, 'wooden_barrels_01_barrel02'), 0, { h: .62 }); }),
 };
 const NAMES = { plank: '판자', crate: '상자', barrel: '통' };
 const rockM = mat(rock(64, 64, { seed: 7, cols: ['#120e1c', '#1e1a2c', '#2c263e', '#3c3452', '#4e4466'] }));
@@ -123,7 +123,7 @@ function buildChunk(cx, cz) {
     if (i >= n) { x = near[i - n][0]; z = near[i - n][1]; }
     if (groundAt(x, z).h > -1.4) continue;
     const r = h2(i, seed, 24), type = r < .55 ? 'plank' : r < .82 ? 'crate' : 'barrel';
-    const m = proto[type].clone(); m.position.set(x, 0, z); g.add(m);
+    const m = shipClone(proto[type]); m.position.set(x, 0, z); g.add(m);
     list.push({ id, type, m, x, z, ph: h2(i, seed, 25) * 6, alive: true });
   }
   scene.add(g);

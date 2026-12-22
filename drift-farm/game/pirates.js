@@ -115,7 +115,7 @@ function sailor(R, fk) {   // 선원: 둥근 팔다리 + 사진 천(리넨·삼�
   g.userData = { armL, armR, ph: R() * 6.28 }; return g; }
 
 // —— 실사 범선(Poly Haven CC0 '네덜란드 범선'): 곳간단 = 중형, 흑조단 = 대형. 받기 전에는 아래 buildModel(선체를 빌린 배)로 대신한다 ——
-const GLB_OF = { gok: { name: 'dutch_ship_medium', rot: -Math.PI / 2, len: 17, draft: 1.5, sail: '#b49a78', hull: '#d0c4b4' }, black: { name: 'dutch_ship_large_02', rot: 0, len: 26, draft: 2.3, sail: '#3a3634', hull: '#6e625a' } };
+const GLB_OF = { gok: { name: 'dutch_ship_medium', rot: -Math.PI / 2, len: 17, draft: 2.1, sail: '#b49a78', hull: '#d0c4b4' }, black: { name: 'dutch_ship_large_02', rot: 0, len: 26, draft: 3.0, sail: '#3a3634', hull: '#6e625a' } };
 export function buildGLBModel(fk, src) {
   const F = FAC[fk], G = GLB_OF[fk], root = new THREE.Group(); root.rotation.order = 'YXZ';
   const hullG = new THREE.Group(); root.add(hullG);
@@ -258,10 +258,10 @@ export function createPirates(X) {
   const EMB = pool(90, { soft: 1 }, (A, i, t, o) => { const u = t - A.b[i], L = A.l[i]; if (u < 0 || u > L) { o.a = 0; return; } const k = u / L; o.x = A.x[i] + A.vx[i] * u + Math.sin(u * 7 + i) * .2; o.y = A.y[i] + A.vy[i] * u; o.z = A.z[i] + A.vz[i] * u; o.s = A.s[i] * (1 - k * .6); o.a = (1 - k) * A.c[i]; o.r = 1; o.g = .55 - k * .3; o.b = .15; });
   const WAT = pool(200, { soft: 1, blend: THREE.NormalBlending }, (A, i, t, o) => { const u = t - A.b[i], L = A.l[i]; if (u < 0 || u > L) { o.a = 0; return; } const k = u / L; o.x = A.x[i] + A.vx[i] * u; o.y = Math.max(-.3, A.y[i] + A.vy[i] * u - G * .5 * u * u); o.z = A.z[i] + A.vz[i] * u; o.s = A.s[i] * (1 + u * .9); o.a = (1 - k) * .75; o.r = 1.25; o.g = 1.3; o.b = 1.38; });
   const SPL = pool(120, { blend: THREE.NormalBlending }, (A, i, t, o) => { const u = t - A.b[i], L = A.l[i]; if (u < 0 || u > L) { o.a = 0; return; } o.x = A.x[i] + A.vx[i] * u; o.y = Math.max(-.2, A.y[i] + A.vy[i] * u - G * .5 * u * u); o.z = A.z[i] + A.vz[i] * u; o.s = A.s[i]; o.a = 1; const c = A.c[i]; o.r = .36 * c; o.g = .25 * c; o.b = .16 * c; });
-  const pools = [SMK, EMB, WAT, SPL];
-  const flashes = []; for (let k = 0; k < 10; k++) { const s = glow('#ffd090', 3, 2.2); s.material = s.material.clone(); s.visible = false; scene.add(s); flashes.push({ s, t0: -9 }); }
+  const pools = [SMK, EMB, WAT, SPL]; if (SEA.hide) pools.forEach(A => SEA.hide.add(A.p));   // 입자는 물 비침에서 뺀다
+  const flashes = []; for (let k = 0; k < 10; k++) { const s = glow('#ffd090', 3, 2.2); s.material = s.material.clone(); s.visible = false; scene.add(s); if (SEA.hide) SEA.hide.add(s); flashes.push({ s, t0: -9 }); }
   let flI = 0; const flash = (x, y, z, t, k = 1) => { const f = flashes[flI++ % flashes.length]; f.s.position.set(x, y, z); f.t0 = t; f.k = k; f.s.visible = true; flashL.position.set(x, y + .5, z); flashL.intensity = Math.max(flashL.intensity, 26 * k); };
-  const ballGeo = new THREE.SphereGeometry(.11, 10, 8), ballM = new THREE.MeshStandardMaterial({ color: '#141416', roughness: .35, metalness: .7 });
+  const ballGeo = new THREE.SphereGeometry(.11, 10, 8), ballM = real('metal', { m: .3, metal: .7, tint: '#4a4a4e' });
   const ballPool = []; for (let k = 0; k < 36; k++) { const m = new THREE.Mesh(ballGeo, ballM); m.visible = false; scene.add(m); ballPool.push(m); }
   const spear = new THREE.Group(); { const m = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, 1.6, 5).rotateX(Math.PI / 2), IRON); spear.add(m); const h = new THREE.Mesh(new THREE.ConeGeometry(.07, .3, 4).rotateX(Math.PI / 2).translate(0, 0, .9), IRON); spear.add(h); } spear.visible = false; scene.add(spear);
   const lineG = new THREE.BufferGeometry(); lineG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(16 * 3), 3)); const harpLine = new THREE.Line(lineG, new THREE.LineBasicMaterial({ color: '#cdb478' })); harpLine.frustumCulled = false; harpLine.visible = false; scene.add(harpLine);
@@ -312,9 +312,9 @@ body.intro #pir,body.build #pir,body.mapbig #pir{display:none!important}
     const m = ballPool.find(b => !b.visible); if (!m) return; m.visible = true; m.position.copy(from);
     balls.push({ m, vx: (ex - from.x) / tf, vz: (ez - from.z) / tf, vy: (ty - from.y + .5 * G * tf * tf) / tf, own, dmg, trail: 0 }); }
   function muzzle(p, dirx, dirz, t, k = 1) { flash(p.x + dirx * .4, p.y, p.z + dirz * .4, t, k);
-    for (let j = 0; j < 9; j++) SMK.add(p.x + dirx * .5, p.y, p.z + dirz * .5, dirx * (3 + Math.random() * 5) + (Math.random() - .5) * 2, (Math.random() - .2) * 1.4, dirz * (3 + Math.random() * 5) + (Math.random() - .5) * 2, t + j * .01, 4 + Math.random() * 3, 1.6 + Math.random() * 1.6, 1.25 + Math.random() * .3);
+    for (let j = 0; j < 18; j++) { const f = Math.random(); SMK.add(p.x + dirx * .5, p.y, p.z + dirz * .5, dirx * (2 + f * 9) + (Math.random() - .5) * 2.4, (Math.random() - .15) * 1.6, dirz * (2 + f * 9) + (Math.random() - .5) * 2.4, t + j * .008, 6 + Math.random() * 4, 1.2 + Math.random() * 1.8, .95 + Math.random() * .2); }
     for (let j = 0; j < 6; j++) EMB.add(p.x, p.y, p.z, dirx * 6 + (Math.random() - .5) * 3, Math.random() * 2, dirz * 6 + (Math.random() - .5) * 3, t, .35, .25, 1); }
-  function waterHit(x, z, t, k = 1) { const y = SEA.heightAt(x, z, t);
+  function waterHit(x, z, t, k = 1) { const y = SEA.heightAt(x, z, t); if (SEA.splash) SEA.splash(x, z, .09 * k, .6);
     for (let j = 0; j < 16; j++) { const a = Math.random() * 6.283, r = Math.random() * .5; WAT.add(x + Math.cos(a) * r, y, z + Math.sin(a) * r, Math.cos(a) * (.6 + Math.random()) * k, (5 + Math.random() * 5) * k, Math.sin(a) * (.6 + Math.random()) * k, t + j * .012, 1.3 + Math.random() * .5, .5 + Math.random() * .5); }
     X.spray.burst(x, z, t, 1.2 * k); }
   function woodHit(x, y, z, t) { for (let j = 0; j < 14; j++) { const a = Math.random() * 6.283; SPL.add(x, y, z, Math.cos(a) * (2 + Math.random() * 4), 2 + Math.random() * 5, Math.sin(a) * (2 + Math.random() * 4), t, 1.4, .06 + Math.random() * .07, .7 + Math.random() * .7); }

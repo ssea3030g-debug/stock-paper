@@ -78,6 +78,7 @@ export const cloneModel = src => skClone(src);
 function prep(sc) { sc.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.keepGeo = true; o.userData.noRegrain = true; const m = o.material; if (m) { m.envMapIntensity = 1; if (m.map) m.map.anisotropy = 8; } } }); return sc; }
 // 자리표(지금의 단순 모양)를 먼저 두고, 모델이 오면 바꿔 끼운다. fit(모델) → 모델에 위치·크기를 맞춘다
 export function swapIn(holder, name, fit) {
+  holder.userData.swap = [name, fit];
   glb(name).then(src => { if (!src) return; const m = skClone(src); fit && fit(m, src); holder.children.slice().forEach(c => { if (c.userData.placeholder) holder.remove(c); }); holder.add(m); holder.userData.real = m; if (holder.userData.onReal) holder.userData.onReal(m); });
   return holder;
 }
@@ -88,4 +89,29 @@ export function fitBox(m, size, o = {}) {
 }
 // 여러 물건이 든 모델에서 이름 하나만 남긴다 (나머지는 떼어 낸다)
 export function only(m, name) { const keep = m.getObjectByName(name); if (!keep) return m; keep.parent.updateMatrixWorld(true); const g = new THREE.Group(); keep.updateMatrixWorld(true); keep.matrixWorld.decompose(keep.position, keep.quaternion, keep.scale); keep.removeFromParent(); m.clear(); m.add(keep); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1); return m; }
+// 자리표째 복제: 모델이 아직 안 왔으면 복제본도 오는 대로 바꿔 끼운다
+export function cloneHeld(h) { const c = h.clone(); if (!h.userData.real && h.userData.swap) { c.userData = { ...h.userData }; swapIn(c, ...h.userData.swap); } return c; }
 export const holderOf = (...ph) => { const g = new THREE.Group(); for (const p of ph) { p.userData.placeholder = true; p.traverse(o => { o.userData.keepGeo = true; }); g.add(p); } return g; };
+
+// —— 불꽃: 흔들리는 잡음으로 모양을 잡는 가산 혼합 판 두 장(엇갈려 세움). 화덕·훈연기·기관이 같이 쓴다 ——
+const flameU = { uT: { value: 0 } };
+const flameM = new THREE.ShaderMaterial({ uniforms: flameU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `uniform float uT; varying vec2 vU;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+float fb(vec2 p){ return .5 * n(p) + .25 * n(p * 2.1) + .125 * n(p * 4.3); }
+void main(){
+  vec2 p = vU; float y = p.y;
+  float d = fb(vec2(p.x * 3., y * 2.4 - uT * 2.6)) ;
+  float w = (1. - y) * .42 + .03;                                // 위로 갈수록 좁아진다
+  float x = abs(p.x - .5 + (d - .5) * .35 * y);
+  float f = smoothstep(w, w * .35, x) * smoothstep(1., .25, y + (d - .5) * .5) * smoothstep(0., .08, y);
+  vec3 c = mix(vec3(1., .32, .05), vec3(1., .78, .38), smoothstep(.2, .9, f)); c = mix(c, vec3(1., .95, .8), smoothstep(.85, 1., f) * (1. - y));
+  gl_FragColor = vec4(c * f * 2.2, f);
+}` });
+export function flameMesh(w = .2, h = .34) {
+  const g = new THREE.Group(), geo = new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0);
+  for (let k = 0; k < 2; k++) { const m = new THREE.Mesh(geo, flameM); m.rotation.y = k * Math.PI / 2; m.renderOrder = 3; m.onBeforeRender = () => { flameU.uT.value = performance.now() / 1000; }; g.add(m); }
+  return g;
+}

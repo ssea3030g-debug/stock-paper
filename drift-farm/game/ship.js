@@ -6,7 +6,8 @@ import { mat } from './kit.js';
 // 사진 재질은 삼면 투영이라 UV를 만들 필요가 없다: 기하를 그대로 쓰고 매끈한 법선을 지킨다
 const mesh = (geo, m, o = {}) => { const me = new THREE.Mesh(geo, m); me.castShadow = o.cast ?? true; me.receiveShadow = o.recv ?? true; return me; };
 const box = (w, h, d, m, o) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); return mesh(g, m, o); };
-import { SM, fam, regrain, sailMat, swapIn, fitBox, holderOf, glb, only } from './shipmat.js';
+import { fishMesh, catModel, henModel } from './critters.js';
+import { flameMesh, SM, fam, regrain, sailMat, swapIn, fitBox, holderOf, glb, only } from './shipmat.js';
 import { real } from './look.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -282,7 +283,6 @@ export function createShip(o) {
   const setPlant = (s, st) => { if (s.userData.st === st) return; s.userData.st = st; s.children.slice().forEach(c => s.remove(c)); if (st) s.add(PLANT[st][s.userData.seed % 3].clone()); };
   const tuberM = new THREE.MeshStandardMaterial({ color: '#a07850', roughness: .85 });
   const glassPaneM = new THREE.MeshStandardMaterial({ color: '#cfe6ee', roughness: .05, metalness: .2, transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide });
-  const henB = new THREE.MeshStandardMaterial({ color: '#8a4a24', roughness: .9 }), henW = new THREE.MeshStandardMaterial({ color: '#e8e0d0', roughness: .9 }), beakM = new THREE.MeshStandardMaterial({ color: '#e0a030', roughness: .7 }), combM = new THREE.MeshStandardMaterial({ color: '#c02a20', roughness: .8 });
   const clayM = fam('plaster', { m: .7, tint: '#c8724a' }), nutM = fam('bark_palm', { m: .4, tint: '#7a5838' });
   const frondM = new THREE.MeshStandardMaterial({ color: '#2c5a24', roughness: .7, side: THREE.DoubleSide });
   const hiveM = fam('planks_paint', { m: .9, tint: '#e8d098' }), hiveM2 = fam('planks_paint', { m: .9, tint: '#c8b88a' }), beeM = new THREE.MeshBasicMaterial({ color: '#2a2008' });
@@ -313,9 +313,6 @@ export function createShip(o) {
   const pebble = (r, seed) => { const g2 = mergeVertices(new THREE.IcosahedronGeometry(r, 2).deleteAttribute('normal').deleteAttribute('uv')), P = g2.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + (h2(Math.round(x * 90), Math.round(y * 90) + seed, Math.round(z * 90)) - .5) * .18; P.setXYZ(i, x * k * 1.1, y * k * .75, z * k); } g2.computeVertexNormals(); return g2; };
   const coil = (r, m) => { const g = new THREE.Group(); for (let k = 0; k < 3; k++) { const t = new THREE.Mesh(new THREE.TorusGeometry(r - k * .03, .022, 4, 14).rotateX(Math.PI / 2), m); t.position.y = .03 + k * .035; t.castShadow = true; g.add(t); } return g; };
   // —— 생선·버들·청동·해도·고양이 ——
-  const fishM = new THREE.MeshStandardMaterial({ color: '#7d8a92', roughness: .3, metalness: .35 }), dryM = new THREE.MeshStandardMaterial({ color: '#5a3c22', roughness: .75 }), finM = new THREE.MeshStandardMaterial({ color: '#4a5a66', roughness: .5, side: THREE.DoubleSide });
-  const fishMesh = (len = .5) => { const f = new THREE.Group(); const b = mesh(new THREE.SphereGeometry(.5, 10, 6).scale(len, len * .26, len * .12), fishM); f.add(b);
-    const tl = new THREE.Mesh(new THREE.ConeGeometry(len * .14, len * .22, 4).rotateZ(Math.PI / 2).scale(1, 1, .2).translate(-len * .55, 0, 0), finM); f.add(tl); f.userData.body = b; return f; };
   const wickerM = fam('ship_bamboo', { m: .5, tint: '#b8a078' });
   const bronzeM = fam('rust', { m: .5, metal: .9, tint: '#d0a060', rough: .6 });
   const chartTex = (() => { const c = document.createElement('canvas'); c.width = 768; c.height = 576; const x = c.getContext('2d'), W2 = 768, H2 = 576;
@@ -328,14 +325,6 @@ export function createShip(o) {
     x.setLineDash([8, 6]); x.strokeStyle = '#8a2a1a'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(210, 230); x.bezierCurveTo(300, 300, 360, 260, 420, 300); x.stroke(); x.setLineDash([]);
     x.save(); x.translate(640, 470); x.strokeStyle = '#4a3420'; x.fillStyle = '#4a3420'; x.lineWidth = 1.5; x.beginPath(); x.arc(0, 0, 46, 0, 6.283); x.stroke(); for (let k = 0; k < 8; k++) { x.rotate(Math.PI / 4); x.beginPath(); x.moveTo(0, -(k % 2 ? 30 : 58)); x.lineTo(6, 0); x.lineTo(-6, 0); x.closePath(); k % 2 ? x.stroke() : x.fill(); } x.restore();
     const t2 = new THREE.CanvasTexture(c); t2.colorSpace = THREE.SRGBColorSpace; t2.anisotropy = 8; return t2; })();
-  const catFur = new THREE.MeshStandardMaterial({ color: '#c8782e', roughness: .95 }), catW = new THREE.MeshStandardMaterial({ color: '#efe4d0', roughness: .95 }), catEye = new THREE.MeshBasicMaterial({ color: '#c8e040' });
-  function catModel() { const c = new THREE.Group(), body = new THREE.Group(); c.add(body);
-    body.add(mesh(new THREE.SphereGeometry(.1, 10, 7).scale(1.6, .95, .9).translate(0, .16, 0), catFur)); body.add(mesh(new THREE.SphereGeometry(.07, 8, 6).scale(1.2, .8, .9).translate(.06, .13, 0), catW));
-    const head = new THREE.Group(); head.position.set(.17, .26, 0); body.add(head); head.add(mesh(new THREE.SphereGeometry(.072, 10, 8).scale(1, .9, 1.05), catFur)); head.add(mesh(new THREE.SphereGeometry(.04, 8, 6).scale(1, .7, 1).translate(.05, -.02, 0), catW));
-    for (const sd of [-1, 1]) { head.add(mesh(new THREE.ConeGeometry(.03, .06, 4).translate(-.01, .08, sd * .04), catFur)); const e = new THREE.Mesh(new THREE.SphereGeometry(.011, 5, 4), catEye); e.position.set(.06, .015, sd * .03); head.add(e); }
-    const legs = []; for (const [x, z] of [[.1, -.05], [.1, .05], [-.1, -.05], [-.1, .05]]) { const l = mesh(new THREE.CylinderGeometry(.018, .016, .12, 5).translate(0, -.06, 0), x > 0 ? catW : catFur); l.position.set(x, .12, z); body.add(l); legs.push(l); }
-    const tail = new THREE.Group(); tail.position.set(-.15, .18, 0); body.add(tail); tail.add(tube([[0, 0, 0], [-.08, .06, 0], [-.12, .18, .02], [-.1, .28, .05]], .018, catFur));
-    c.userData = { body, head, legs, tail }; return c; }
 
   // 밧줄 한 가닥(두 점 사이 가는 관): 질감이 길이를 따라 감긴다
   const stay = (a, b, r = .011) => { const t2 = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(...a), new THREE.Vector3(...b)), 1, r, 5), ropeM); t2.castShadow = true; return t2; };
@@ -396,10 +385,7 @@ export function createShip(o) {
       g.add(box(1.2, .5, .7, deckM[1])); g.position.y; const rf = mesh(new THREE.BoxGeometry(1.36, .05, .9).translate(0, .62, 0), deckM[0]); rf.rotation.x = .18; g.add(rf);
       const door = new THREE.Mesh(new THREE.PlaneGeometry(.22, .26), new THREE.MeshStandardMaterial({ color: '#120a06' })); door.position.set(-.3, .2, .352); g.add(door); g.add(mesh(new THREE.BoxGeometry(.24, .03, .4).translate(-.3, .04, .55), deckM[2]));
       for (let k = 0; k < 6; k++) { const st = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, .2, 3), new THREE.MeshStandardMaterial({ color: '#c8b070' })); st.position.set(-.5 + h2(k, 1, 71) * 1, .04, .4 + h2(k, 2, 71) * .2); st.rotation.z = 1.4; g.add(st); }
-      it.hens = []; for (let k = 0; k < 3; k++) { const hen = new THREE.Group(), wht = k === 1; hen.add(mesh(new THREE.SphereGeometry(.09, 8, 6).scale(1.25, .9, .9), wht ? henW : henB)); const hd = new THREE.Group(); hd.position.set(.09, .07, 0); hen.add(hd);
-        hd.add(mesh(new THREE.SphereGeometry(.045, 6, 5), wht ? henW : henB)); hd.add(mesh(new THREE.ConeGeometry(.015, .04, 4).rotateZ(-Math.PI / 2).translate(.055, -.005, 0), beakM)); hd.add(mesh(new THREE.BoxGeometry(.04, .03, .01).translate(.01, .045, 0), combM));
-        hen.add(mesh(new THREE.ConeGeometry(.05, .1, 5).rotateZ(Math.PI / 2 + .6).translate(-.12, .05, 0), wht ? henW : henB));
-        for (const sd of [-1, 1]) hen.add(mesh(new THREE.CylinderGeometry(.008, .008, .08, 3).translate(0, -.1, sd * .03), beakM));
+      it.hens = []; for (let k = 0; k < 3; k++) { const hen = henModel(k === 1), hd = hen.userData.hd;   // 실사 닭(생물 파일): 발끝 y=-.14
         hen.position.set(.15 + k * .22 - .3, .14, .5 + (k % 2) * .08); hen.rotation.y = -1.2 + k * 1.1; g.add(hen); it.hens.push({ hen, hd }); }
       it.c = it.c || { feed: 0, eggs: 0, t: 0 }; api.coops.push(it);
     } else if (T === 'sapling') {   // 큰 토분에 심은 야자: 자라면서 키가 크고, 다 자라면 코코넛이 열린다
@@ -435,7 +421,7 @@ export function createShip(o) {
       for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283, st = mesh(pebble(.075 + h2(k, 1, 30) * .03, k), stoneM); st.position.set(Math.cos(a) * .26, .22, Math.sin(a) * .26); st.rotation.set(h2(k, 2, 31) * 3, h2(k, 3, 31) * 3, 0); g.add(st); }
       for (let k = 0; k < 3; k++) { const lg = new THREE.Mesh(new THREE.CylinderGeometry(.03, .035, .36, 6).rotateZ(Math.PI / 2 - .35), [logM, capM, capM]); lg.rotation.y = k * 2.1; lg.position.y = .25; lg.castShadow = true; g.add(lg); }
       const ember = new THREE.Mesh(new THREE.CircleGeometry(.14, 10).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#1a0c06', emissive: '#ff5a10', emissiveIntensity: 0, roughness: 1 })); ember.position.y = .2; g.add(ember);
-      const fl = [0, 1, 2].map(k => { const f = new THREE.Mesh(new THREE.ConeGeometry(.07 - k * .015, .3 - k * .06, 6, 1, true).translate(0, .15, 0), new THREE.MeshBasicMaterial({ color: k ? '#ffd27a' : '#ff8a2a', transparent: true, opacity: .85, depthWrite: false, side: THREE.DoubleSide })); f.position.set((k - 1) * .05, .22, (k % 2) * .04); g.add(f); return f; });
+      const fl = [0, 1].map(k => { const f = flameMesh(.26 - k * .08, .38 - k * .1); f.position.set((k - .5) * .05, .2, (k - .5) * .03); f.rotation.y = k * .8; g.add(f); return f; });   // 잡음 불꽃 판
       const fg = glow('#ff9a40', 1.3, 1.6); fg.position.y = .4; g.add(fg);
       const smoke = [...Array(6)].map((_, k) => { const sp = glow('#8a8090', .5, .5); sp.material = sp.material.clone(); sp.material.blending = THREE.NormalBlending; sp.material.opacity = 0; g.add(sp); return sp; });
       it.fire = { ember, fl, fg, smoke }; it.c = it.c || { fuel: 0 }; api.hearths.push(it);
@@ -705,7 +691,7 @@ const spot = new THREE.SpotLight('#fff0d0', 60, 60, .32, .5, 1.2), spotT = new T
   api.updateFx = (t, dt) => {
     for (const h of api.hearths) { const F = h.fire, on = h.c.fuel > 0, fk = .75 + .25 * Math.sin(t * 17 + h.i) * Math.sin(t * 7.3 + h.j); if (on) h.c.fuel = Math.max(0, h.c.fuel - dt);
       F.ember.material.emissiveIntensity = on ? 2.5 * fk : 0; F.fg.visible = on; F.fg.material.opacity = .6 * fk;
-      F.fl.forEach((f, k) => { f.visible = on; f.scale.set(1, .7 + .5 * Math.abs(Math.sin(t * (9 + k * 3) + k)), 1); f.rotation.y = t * (2 + k); });
+      F.fl.forEach((f, k) => { f.visible = on; f.scale.set(1, .85 + .2 * Math.sin(t * (5 + k * 2) + k), 1); });
       F.smoke.forEach((sp, k) => { const u = ((t * .35 + k / 6) % 1); sp.visible = on; sp.position.set(Math.sin(t + k * 2) * .05 + u * .25, .45 + u * 1.6, u * .1); sp.scale.setScalar(.25 + u * .8); sp.material.opacity = on ? .32 * Math.sin(u * Math.PI) : 0; }); }
     { const h = api.hearths.find(h => h.c.fuel > 0); fireL.intensity = h ? 4 * (.8 + .2 * Math.sin(t * 13) * Math.sin(t * 5.1)) : 0; if (h) { h.g.updateMatrix(); fireL.position.copy(h.g.position).add(itemG.position); fireL.position.y += .55; } }
     if (api.engine) { const E = api.engine.eng, on = api.ENG.on; E.door.material.emissiveIntensity = on ? 2 + Math.sin(t * 11) * .5 : 0; if (on) { E.fly.rotation.x += dt * 6; E.prop.rotation.z += dt * 14; }
@@ -716,7 +702,7 @@ const spot = new THREE.SpotLight('#fff0d0', 60, 60, .32, .5, 1.2), spotT = new T
     for (const hv of api.hives) hv.bees.forEach((b, k) => { const a = t * (2 + k * .3) + k * 1.7, r = .3 + .25 * Math.sin(t * .7 + k); b.position.set(Math.cos(a) * r, .5 + Math.sin(a * 1.7) * .25 + .2, Math.sin(a) * r + .2); b.visible = api.count('flower') > 0; });
     const lit = api.fireLit();
     for (const s2 of api.stills) s2.steam.forEach((sp, k) => { const u = ((t * .5 + k / 4) % 1); sp.position.set(-.12 + Math.sin(t * 2 + k) * .04, .62 + u * .7, 0); sp.scale.setScalar(.15 + u * .4); sp.material.opacity = lit ? .3 * Math.sin(u * Math.PI) : 0; });
-    for (const r of api.racks) r.fishes.forEach((f, k) => { f.visible = k < r.c.n; const dry = r.c.t >= api.DRY; f.userData.body.material = dry ? dryM : fishM; f.scale.set(1, dry ? .8 : 1, 1); f.rotation.x = Math.sin(t * 1.3 + k) * .08; });
+    for (const r of api.racks) r.fishes.forEach((f, k) => { f.visible = k < r.c.n; const dry = r.c.t >= api.DRY; f.userData.setDry(dry); f.scale.set(1, dry ? .8 : 1, 1); f.rotation.x = Math.sin(t * 1.3 + k) * .08; });
     for (const s2 of api.smokers) { const C = s2.c, on = C.on > 0; if (on) C.on -= dt; s2.door.material.emissiveIntensity = on ? 1.8 + Math.sin(t * 13) * .4 : 0;
       s2.smoke.forEach((sp, k) => { const u = (t * .4 + k / 6) % 1; sp.position.set(Math.sin(t + k * 2) * .06 + u * .2, 1.3 + u * 1.4, u * .1); sp.scale.setScalar(.2 + u * .7); sp.material.opacity = on ? .5 * Math.sin(u * Math.PI) : 0; }); }
     for (const cb of api.cabins) { cb.win.m.emissiveIntensity = 1.4 + Math.sin(t * 9) * Math.sin(t * 3.7) * .15; cb.smoke.forEach((sp, k) => { const u = (t * .3 + k / 5) % 1; sp.position.set(-.5 + u * .3, 2.45 + u * 1.3, -.35 + u * .1); sp.scale.setScalar(.2 + u * .6); sp.material.opacity = .28 * Math.sin(u * Math.PI); }); }
