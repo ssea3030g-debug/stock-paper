@@ -1,7 +1,7 @@
 // 화면 확인: node shot.js 출력.jpg [가로 세로 시각 dθ φ 거리]
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const [out, w = 960, h = 540, t = 2.5, th = 0, ph = 0, r = 0] = process.argv.slice(2), root = path.join(__dirname, 'site'), three = process.env.THREE_DIR;
-const T = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png' };
+const T = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.txt': 'text/plain' };
 (async () => {
   const s = http.createServer((q, a) => { const p = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); fs.readFile(p, (e, d) => { a.writeHead(e ? 404 : 200, { 'content-type': T[path.extname(p)] || 'application/octet-stream' }); a.end(d); }); }).listen(0);
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: +w, height: +h } });

@@ -53,6 +53,12 @@ in vec4 vBake; in vec3 vLampB;
 in vec2 vUv; in vec3 vW,vL,vN; out vec4 o; uniform sampler2D uD,uN,uR; uniform vec3 uTint; uniform float uNs,uClip; uniform mat3 uRaftInv;
 const float SK=4., LK=8.;
 // 갑판에 비치는 화분·상자·양동이·기둥 (상자 근사)
+uniform vec4 uHero; uniform vec3 uFeet[2];
+#ifndef FAR
+// 주인공이 드리우는 그늘: 발밑, 몸 둘레, 등불 그림자
+float heroSky(vec3 p){ float o=1.; for(int i=0;i<2;i++){ vec3 d=p-uFeet[i]; o*=1.-.62*exp(-dot(d*vec3(1.,2.2,1.),d*vec3(1.,2.2,1.))/.011)*smoothstep(-.06,.0,.03-d.y+.0); } vec2 h=p.xz-uHero.xy; return o*(1.-.30*exp(-dot(h,h)/.075)*step(p.y,1.)); }
+float heroLamp(vec3 p,vec3 l){ vec2 a=p.xz,b=l.xz-a; float t=clamp(dot(uHero.xy-a,b)/max(dot(b,b),1e-4),0.,1.), y=mix(p.y,l.y,t), d=length(a+b*t-uHero.xy); float r=y<.95?.11:.17; return 1.-(1.-smoothstep(r*.6,r+.03+.10*t,d))*smoothstep(.02,.10,t)*step(y,1.75); }
+#endif
 float slab(vec3 p,vec3 d,vec3 c,vec3 h,float a){ float cs=cos(a),sn=sin(a); p-=c; p=vec3(cs*p.x-sn*p.z,p.y,sn*p.x+cs*p.z); d=vec3(cs*d.x-sn*d.z,d.y,sn*d.x+cs*d.z);
   vec3 i=1./(d+vec3(1e-5)), t0=(-h-p)*i, t1=(h-p)*i, a0=min(t0,t1), b0=max(t0,t1); float n=max(max(a0.x,a0.y),a0.z), x=min(min(b0.x,b0.y),b0.z); n=max(n,0.); return smoothstep(-.10*n-.004,.10*n+.012,x-n)*step(.0,x)*step(.01,x); }
 void main(){
@@ -89,24 +95,37 @@ void main(){
 #endif
   float nv=clamp(dot(N,V),.02,1.); if(dot(N,V)<0.02) N=normalize(N+V*(.03-dot(N,V)));
   // 하늘빛: 구운 값 × 노멀맵 비율
-  vec3 e0=sh(Ng); vec3 rat=clamp(sh(N)/e0,vec3(.25),vec3(2.6)); vec3 dif=sk*rat;
+  
+#ifdef FAR
+  vec3 e0=sh(Ng);
+#else
+  vec3 e0=sh(normalize(uRaftInv*Ng));
+#endif
+  vec3 rat=clamp(sh(N)/e0,vec3(.2),vec3(4.)); vec3 dif=sk*rat;
+#ifndef FAR
+  lp*=heroLamp(vL,vec3(1.08,1.,.41));
+#endif
   vec3 Ld=uLampW-vW; float r2=max(dot(Ld,Ld),.0006); vec3 L=Ld*inversesqrt(r2); float gl=dot(Ng,L), nl=dot(N,L);
   dif+=lp*uFlick*clamp((nl+.12)/(max(gl,0.)+.12),0.,2.2);
 #ifdef LEAF
   dif+=(sh(-N)*ao*.5+LAMPC*LAMPI*uFlick*max(-gl,0.)/r2*ao*.35)*vec3(.75,1.,.35); alb*=vec3(.95,1.,.9);
 #endif
+  
+#ifndef FAR
+  { float hs=heroSky(vL); dif=mix(dif,dif*hs,.85); ao*=hs; }
+#endif
   vec3 f0=mix(vec3(.04),alb,metal), R=reflect(-V,N); float al=rough*rough;
   float open=clamp(lum(sk)/lum(e0),0.,1.), so=clamp(pow(nv+ao,exp2(-16.*al-1.))-1.+ao,0.,1.)*mix(.35+.65*open,1.,.25);
   vec3 er=env(R,rough);
 #ifdef DECK
-  if(vL.y>.03){ vec3 rl=uRaftInv*R; if(rl.y>.0){ float b=slab(vL,rl,vec3(-.52,.34,-.12),vec3(.50,.24,.21),.16); b=max(b,slab(vL,rl,vec3(.98,.26,-.42),vec3(.33,.155,.165),-.35)); b=max(b,slab(vL,rl,vec3(.425,.27,-.615),vec3(.14,.155,.14),.4)); b=max(b,.9*slab(vL,rl,vec3(1.36,.76,.40),vec3(.033,.69,.031),.0)); er*=1.-.93*b; } }
+  if(vL.y>.03){ vec3 rl=uRaftInv*R; if(rl.y>.0){ float b=slab(vL,rl,vec3(-.52,.34,-.12),vec3(.50,.24,.21),.16); b=max(b,slab(vL,rl,vec3(.98,.26,-.42),vec3(.33,.155,.165),-.35)); b=max(b,slab(vL,rl,vec3(.425,.27,-.615),vec3(.14,.155,.14),.4)); b=max(b,.95*slab(vL,rl,vec3(uHero.x,.95,uHero.y),vec3(.17,.82,.13),uHero.z)); b=max(b,.9*slab(vL,rl,vec3(1.36,.76,.40),vec3(.033,.69,.031),.0)); er*=1.-.93*b; } }
 #endif
   vec3 sp=er*envBRDF(f0,rough,nv)*so;
   // 등불 반짝임: 구운 등불빛에서 그림자 비율을 되찾아 쓴다
   if(nl>0.){ float sd=clamp(lp.r/(LAMPI*max(gl,.05)/r2)*1.25,0.,1.); vec3 Hh=normalize(L+V); float a2=max(al,.012), nh=clamp(dot(N,Hh),0.,1.), vh=clamp(dot(V,Hh),0.,1.); vec3 F=f0+(1.-f0)*pow(1.-vh,5.); float k=a2*.5; sp+=LAMPC*LAMPI*3.14159*uFlick/r2*sd*F*min(ggx(nh,a2),60.)*nl*.25/((nl*(1.-k)+k)*(nv*(1.-k)+k)); }
   vec3 c=alb*(1.-metal)*dif+sp;
 #ifdef FAR
-  c=mix(c,vec3(.42,.36,.40),.30);
+  c=mix(c,vec3(.42,.36,.40),1.-exp(-dist*.00164));
 #endif
 #ifdef METAL
   c+=alb*metal*lp*uFlick*.25;
@@ -117,11 +136,12 @@ void main(){
 const casc = (n, body) => CASC.slice(0, n).map((c, i) => { const m = `mat2(${f(c.c)},${f(-c.s)},${f(c.s)},${f(c.c)})`; return body(i, m, c); }).join('\n');
 const SEA_COMMON = `uniform vec4 uPlane; uniform vec4 uRaft; uniform sampler2D uDisp[3], uSl[4];
 float raftD(vec2 p){ vec2 q=p-uRaft.xy; q=vec2(uRaft.z*q.x-uRaft.w*q.y,uRaft.w*q.x+uRaft.z*q.y); return length(max(abs(q)-vec2(1.42,1.45),0.)); }
+uniform sampler2D uRip; uniform vec4 uRipX; vec4 rip(vec2 p){ vec2 u=(p-uRipX.xy)*uRipX.z+.5; vec2 e=smoothstep(vec2(.5),vec2(.42),abs(u-.5)); return texture(uRip,u)*e.x*e.y; }
 float calm(float d){ float w=clamp(d/1.7,0.,1.); return .06+.94*w*w*(3.-2.*w); }`;
 export const SEA_VS = `precision highp float; precision highp sampler2D; in vec2 fan; out vec3 vW; out vec2 vP; uniform float uYaw,uHalf,uGrow; ${SEA_COMMON}
 void main(){ float a=uYaw+fan.x*uHalf; vec2 p=cameraPosition.xz+vec2(sin(a),cos(a))*fan.y; float ds=max(fan.y*uGrow,.01); vec3 D=vec3(0.);
 ${casc(3, (i, m, c) => `{ mat2 M=${m}; vec3 d=textureLod(uDisp[${i}],M*p/${f(c.L)},max(0.,log2(ds*float(textureSize(uDisp[${i}],0).x)/${f(c.L)}))).xyz; D.y+=d.y; D.xz+=d.xz*M; }`)}
-  float d=raftD(p), w=calm(d); float pl=uPlane.x*p.x+uPlane.y*p.y+uPlane.z; float near=smoothstep(3.,0.,d); D.y=mix(D.y,pl+(D.y-pl)*w,near); D.xz*=mix(1.,w,near);
+  float d=raftD(p), w=calm(d); float pl=uPlane.x*p.x+uPlane.y*p.y+uPlane.z; float near=smoothstep(3.,0.,d); D.y=mix(D.y,pl+(D.y-pl)*w,near); D.xz*=mix(1.,w,near); D.y+=rip(p).x*smoothstep(.0,.25,d);
   vP=p; vW=vec3(p.x+D.x,D.y,p.y+D.z); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 export const SEA_FS = COMMON + `precision highp sampler2D; in vec3 vW; in vec2 vP; out vec4 o; ${SEA_COMMON}
 uniform sampler2D uRefl; uniform mat4 uReflVP; uniform float uReflLod; uniform vec3 uBeacon; uniform float uBeaconI;
@@ -130,6 +150,8 @@ void main(){
   float dist=length(cameraPosition-vW); vec3 V=(cameraPosition-vW)/dist; vec2 s=vec2(0.), s1=vec2(0.); float var=.0006, v1=0.;
 ${casc(4, (i, m, c) => `{ mat2 M=${m}; vec4 t=texture(uSl[${i}],M*vP/${f(c.L)}); vec2 q=t.xy*M; ${i < 2 ? 's' : 's1'}+=q; ${i < 2 ? 'var' : 'v1'}+=max(t.w-dot(t.xy,t.xy),0.); }`)}
   float d=raftD(vP), w=calm(d), nr=smoothstep(3.,0.,d); s=mix(s,uPlane.xy+(s-uPlane.xy)*w,nr); var*=mix(1.,w*w,nr); float w1=mix(1.,.82+.18*w,nr); s+=s1*w1; var+=v1*w1*w1;
+  // 노와 뗏목이 일으킨 물살
+  float e=1./(uRipX.z*uRipX.w); vec4 rp=rip(vP); { vec2 g=vec2(rip(vP+vec2(e,0.)).x-rip(vP-vec2(e,0.)).x,rip(vP+vec2(0.,e)).x-rip(vP-vec2(0.,e)).x)/(2.*e); s+=g*smoothstep(-.02,.2,d); }
   // 뗏목 가장자리에서 번지는 잔물결
   { vec2 g=vec2(raftD(vP+vec2(.02,0.))-d,raftD(vP+vec2(0.,.02))-d)/.02; float n=vn(vec3(vP*2.1,uTime*.35)); s+=g*sin(d*30.-uTime*5.5+n*7.)*.075*exp(-d*2.6)*smoothstep(0.,.05,d)*(.3+n); }
   float sig=sqrt(var*.5); vec3 N=normalize(vec3(-s.x,1.,-s.y)); float nv0=dot(N,V); vec2 vh=normalize(V.xz);
@@ -141,7 +163,7 @@ ${casc(4, (i, m, c) => `{ mat2 M=${m}; vec4 t=texture(uSl[${i}],M*vP/${f(c.L)});
   vec3 R=reflect(-V,N); R.y=abs(R.y)+.004; R=normalize(R);
   // 뗏목 반사
   float fr=smoothstep(4.2,1.1,d);
-  if(fr>0.){ vec3 lo=vec3(uRaft.x-1.6,uPlane.w,uRaft.y-1.7), hi=vec3(uRaft.x+1.6,uPlane.w+1.55,uRaft.y+1.7); vec3 inv=1./R, a=(lo-vW)*inv, b=(hi-vW)*inv; vec3 mn=min(a,b), mxx=max(a,b); float t=max(max(mn.x,mn.y),mn.z), te=min(min(mxx.x,mxx.y),mxx.z); fr*=smoothstep(-.25,.05,te-max(t,0.)); t=clamp(t,.03,8.)+.12; vec4 pq=uReflVP*vec4(vW+R*t,1.); vec2 ruv=pq.xy/pq.w*.5+.5;
+  if(fr>0.){ vec3 pr=vW-vec3(uRaft.x,0.,uRaft.y); pr.xz=vec2(uRaft.z*pr.x-uRaft.w*pr.z,uRaft.w*pr.x+uRaft.z*pr.z); vec3 rr3=vec3(uRaft.z*R.x-uRaft.w*R.z,R.y,uRaft.w*R.x+uRaft.z*R.z); vec3 lo=vec3(-1.6,uPlane.w,-1.7), hi=vec3(1.6,uPlane.w+1.85,1.7); vec3 inv=1./rr3, a=(lo-pr)*inv, b=(hi-pr)*inv; vec3 mn=min(a,b), mxx=max(a,b); float t=max(max(mn.x,mn.y),mn.z), te=min(min(mxx.x,mxx.y),mxx.z); fr*=smoothstep(-.25,.05,te-max(t,0.)); t=clamp(t,.03,8.)+.12; vec4 pq=uReflVP*vec4(vW+R*t,1.); vec2 ruv=pq.xy/pq.w*.5+.5;
     if(pq.w>0.&&all(greaterThan(ruv,vec2(0.)))&&all(lessThan(ruv,vec2(1.)))){ vec4 rf=textureLod(uRefl,ruv,uReflLod+clamp(log2(1.+rr*rr*t*130.),0.,5.)); rf.rgb=min(rf.rgb,vec3(14.)); refl=mix(refl,rf.rgb/max(rf.a,.02)*Fs,clamp(rf.a*fr,0.,1.)); } }
   // 물속에서 올라오는 빛: 깊은 청록, 물마루에서 조금 밝다
   float up=clamp(.5+vW.y*1.1,0.,1.6); vec3 E=sh(vec3(0.,1.,0.)); float shade=smoothstep(-.1,.9,d); vec3 body=E*vec3(.009,.016,.019)*(.45+up*.9)*(.25+.75*shade); body+=sh(normalize(vec3(-V.x,.3,-V.z)))*vec3(.005,.016,.017)*up*pow(clamp(1.-abs(nv0),0.,1.),2.)*shade;
@@ -152,6 +174,8 @@ ${casc(4, (i, m, c) => `{ mat2 M=${m}; vec4 t=texture(uSl[${i}],M*vP/${f(c.L)});
     c+=LAMPC*LAMPI*3.14*uFlick/r2*F*min(ggx(nh,a),90.)*.25/max(nv0,.12)*blk*cone*step(0.,nl); c+=LAMPC*vec3(.02,.05,.10)*uFlick/r2*nl*.35*blk*cone; }
   // 등대 불빛의 물길
   { vec3 Lv=uBeacon-vW; float r2=dot(Lv,Lv); vec3 L=Lv*inversesqrt(r2), H=normalize(L+V); float a=clamp(sig*1.2,.03,.4), nh=clamp(dot(N,H),0.,1.); float F=.02+.98*pow(1.-clamp(dot(V,H),0.,1.),5.); c+=vec3(1.,.78,.45)*uBeaconI/r2*F*min(ggx(nh,a),200.)*.25/max(nv0,.10); }
+  // 거품: 물살이 지나간 자리에 얼룩지며 사라진다
+  { float f=rp.z; if(f>.004){ vec2 wp=vP+s*.12; float n1=vn(vec3(wp*3.1,uTime*.22)),n2=vn(vec3(wp*7.3,uTime*.35+3.)),n3=vn(vec3(wp*19.,uTime*.5)); float lace=1.-min(abs(n1*.55+n2*.45-.5)*7.,1.); float n=lace*.62+n3*.38; float g1=clamp(f*1.5,0.,.95); float a=smoothstep(1.-g1,1.45-g1*.6,n+.22)*.72; a+=f*.10*n1; a*=smoothstep(-.12,.03,d); vec3 fc=(E*.62+LAMPC*LAMPI*uFlick*.35/max(dot(uLampW-vW,uLampW-vW),.2))*(.55+.6*n); c=mix(c,fc,a); } }
   // 먼 바다는 수평선 하늘빛으로 스민다
   vec3 hd=normalize(vec3(-V.x,.004,-V.z)); c=mix(c,skyTex(hd)*.8,(1.-exp(-dist*dist/3.2e6))*.75);
   o=vec4(min(c,vec3(40.)),1.); }`;
@@ -172,3 +196,54 @@ vec3 agx(vec3 c){ vec3 t=clamp((log2(max(c,vec3(1e-7))/.18)+10.)/16.5,0.,1.); fl
 float h(vec2 p){ vec3 a=fract(vec3(p.xyx)*.1031); a+=dot(a,a.yzx+33.33); return fract((a.x+a.y)*a.z); }
 void main(){ vec3 c=texture(tex,q).rgb+texture(bloom,q).rgb; c=agx(c*.51763); vec2 p=q*2.-1.; c*=1.-.20*pow(dot(p,p),1.3)*.8;
   float g=h(q*uRes+fract(uTime*7.13)*191.)+h(q*uRes*.5+fract(uTime*3.7)*77.)-1.; c+=g*.016*(1.1-c); o=vec4(c,1.); }`;
+
+// ---------- 물살 시뮬레이션: r 높이, g 앞 높이, b 거품 ----------
+export const RIP_FS = `precision highp float; precision highp sampler2D; in vec2 q; out vec4 o; uniform sampler2D tex; uniform vec2 uShift; uniform vec4 uC; uniform vec4 uR0,uR1; uniform vec4 uSpl; uniform float uN;
+float sd(vec2 p,vec4 r){ vec2 a=p-r.xy; a=vec2(r.z*a.x-r.w*a.y,r.w*a.x+r.z*a.y); vec2 b=abs(a)-vec2(1.42,1.50); return length(max(b,0.))+min(max(b.x,b.y),0.); }
+float cov(vec2 p,vec4 r){ return 1.-smoothstep(-.12,.10,sd(p,r)); }
+void main(){ vec2 u=q+uShift, e=vec2(1./uN,0.); vec4 c=texture(tex,u), a=texture(tex,u+e), b=texture(tex,u-e), d=texture(tex,u+e.yx), f=texture(tex,u-e.yx); float av=(a.x+b.x+d.x+f.x)*.25; if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))){ c=vec4(0.); av=0.; }
+  vec2 p=uC.xy+(q-.5)*uC.z; float h=c.x+(c.x-c.y)*.988+(av-c.x)*4.*uC.w; h=mix(h,av,.018)*.9985; float dc=cov(p,uR1)-cov(p,uR0); h+=dc*.030; vec2 sp=p-uSpl.xy; float g=exp(-dot(sp,sp)/.030); h-=g*uSpl.z; 
+  float fo=mix(c.z,(a.z+b.z+d.z+f.z)*.25,.10)*.991; fo+=abs(dc)*.27+g*uSpl.w+max(abs(av-c.x)-.006,0.)*2.; vec2 ed=smoothstep(vec2(.5),vec2(.44),abs(q-.5)); o=vec4(clamp(h,-.25,.25)*ed.x*ed.y,c.x*ed.x*ed.y,clamp(fo,0.,1.2)*ed.x*ed.y,1.); }`;
+
+// ---------- 주인공과 노 (구운 빛 없이 그때그때 비춘다) ----------
+export const DYN_VS = `#include <common>
+#include <skinning_pars_vertex>
+in vec4 nor; out vec2 vUv; out vec3 vW,vN,vL; out float vAo; uniform mat3 uNM; uniform mat4 uRaftM;
+void main(){ vec3 objectNormal=nor.xyz; vec3 transformed=position;
+#ifdef USE_SKINNING
+#include <skinbase_vertex>
+#include <skinnormal_vertex>
+#include <skinning_vertex>
+#endif
+ vec4 w=modelMatrix*vec4(transformed,1.); vW=w.xyz; vL=(uRaftM*w).xyz; vN=uNM*objectNormal; vUv=uv; vAo=nor.w; gl_Position=projectionMatrix*viewMatrix*w; }`;
+export const DYN_FS = COMMON + `in vec2 vUv; in vec3 vW,vN,vL; in float vAo; out vec4 o; uniform sampler2D uD,uN; uniform vec3 uTint; uniform float uNs,uRough,uClip;
+void main(){ if(vW.y<uClip) discard; float dist=length(cameraPosition-vW); vec3 V=(cameraPosition-vW)/dist, Ng=normalize(vN); if(!gl_FrontFacing) Ng=-Ng; vec4 tx=texture(uD,vUv); vec3 alb=tx.rgb*uTint, N=Ng; float A=1.;
+#ifdef CUT
+  A=clamp((tx.a-.42)/max(fwidth(tx.a),.0001)+.5,0.,1.); if(A<.02) discard;
+#endif
+#ifdef NMAP
+  { vec3 tn=texture(uN,vUv).xyz*2.-1.; tn.xy*=uNs; vec3 dp1=dFdx(vW),dp2=dFdy(vW); vec2 du1=dFdx(vUv),du2=dFdy(vUv); vec3 p2=cross(dp2,Ng),p1=cross(Ng,dp1); vec3 T=p2*du1.x+p1*du2.x,B=-(p2*du1.y+p1*du2.y); float im=max(dot(T,T),dot(B,B)); if(im>0.){ im=inversesqrt(im); N=normalize(T*im*tn.x+B*im*tn.y+Ng*max(tn.z,.05)); } }
+#endif
+  float rough=uRough, ao=vAo*vAo*.35+vAo*.65, nv=clamp(dot(N,V),.02,1.);
+#ifdef WOODY
+  float wt=smoothstep(.12,-.02,vL.y); alb*=mix(1.,.42,wt); rough=mix(rough,.2,wt);
+#endif
+  // 갑판에 가까울수록 하늘이 덜 보인다
+  float low=mix(.72,1.,smoothstep(.0,.9,vL.y)); vec3 dif=sh(N)*ao*low; vec3 Ld=uLampW-vW; float r2=max(dot(Ld,Ld),.004); vec3 L=Ld*inversesqrt(r2); float nl=dot(N,L); vec3 lc=LAMPC*LAMPI*1.25*uFlick/r2*mix(ao,1.,.5);
+  // 등잔 바닥이 아래쪽 빛을 가린다
+  lc*=smoothstep(.96,.80,L.y);
+#ifdef SKIN
+  // 살갗: 빛이 스며 경계가 붉고 부드럽다
+  vec3 wr=clamp((vec3(nl)+vec3(.30,.18,.13))/vec3(1.30,1.18,1.13),0.,1.); dif+=lc*wr*wr*vec3(.84,.98,1.12)+sh(normalize(N+V*-.6))*ao*vec3(.10,.035,.02); 
+#else
+  dif+=lc*clamp((nl+.08)/1.08,0.,1.);
+#endif
+#ifdef CLOTH
+  dif+=(sh(-N)*.10+lc*clamp(-nl,0.,1.)*.12)*ao; 
+#endif
+  vec3 f0=vec3(.04), R=reflect(-V,N); float al=rough*rough, so=clamp(pow(nv+ao,exp2(-16.*al-1.))-1.+ao,0.,1.)*ao; vec3 sp=env(normalize(R+vec3(0.,.02,0.)),rough)*envBRDF(f0,rough,nv)*so*mix(.4,1.,smoothstep(-.3,.2,R.y));
+  if(nl>0.){ vec3 H=normalize(L+V); float nh=clamp(dot(N,H),0.,1.),vh=clamp(dot(V,H),0.,1.),k=al*.5; sp+=lc*3.14159*(f0+(1.-f0)*pow(1.-vh,5.))*min(ggx(nh,al),40.)*nl*.25/((nl*(1.-k)+k)*(nv*(1.-k)+k)); }
+#ifdef CLOTH
+  sp*=.55; sp+=sh(N)*ao*alb*pow(1.-nv,3.)*.5;
+#endif
+  o=vec4(min(alb*dif+sp,vec3(40.)),A); }`;
