@@ -93,13 +93,20 @@ export function createSea(R, scene, SKY) {
   }
   // —— 물에 비친 모습 ——
   const vcam = new THREE.PerspectiveCamera(), pl = new THREE.Plane(), clip = new THREE.Vector4(), q4 = new THREE.Vector4(), look = new THREE.Vector3(), dir = new THREE.Vector3(); let refl = null; const hide = new Set();
+  // 흔들리는 반 해상도 비침에서 점으로도 안 보이는 먼 물체는 뺀다. 그림자도 이 단계에서 그려지므로 그림자 범위(60m) 안은 건드리지 않는다
+  const bs = new THREE.Sphere();
+  function cull(o, p, off) {
+    if (!o.visible) return; if (o.children.length) { for (const c of o.children) cull(c, p, off); return; } if (!o.isMesh || o.isSkinnedMesh) return;
+    if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); bs.copy(o.boundingSphere); } else { const g = o.geometry; if (!g.attributes.position) return; if (!g.boundingSphere) g.computeBoundingSphere(); bs.copy(g.boundingSphere); }
+    const d = bs.applyMatrix4(o.matrixWorld).center.distanceTo(p); if (d > 60 && bs.radius < d * .03) { o.visible = false; off.push(o); }
+  }
   function reflect(cam, post) {
     const w = post.w >> 1, h = post.h >> 1; if (!refl || refl.width !== w || refl.height !== h) { if (refl) refl.dispose(); refl = new THREE.WebGLRenderTarget(w, h, { ...HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); u.uRefl.value = refl.texture; }
     const py = boat ? boat.y : 0; cam.updateMatrixWorld(); cam.getWorldDirection(dir); vcam.near = cam.near; vcam.far = 260; vcam.fov = cam.fov; vcam.aspect = cam.aspect; vcam.updateProjectionMatrix(); vcam.projectionMatrix.copy(cam.projectionMatrix);
     vcam.position.set(cam.position.x, 2 * py - cam.position.y, cam.position.z); look.copy(cam.position).add(dir); look.y = 2 * py - look.y; vcam.up.set(0, 1, 0).applyQuaternion(cam.quaternion); vcam.up.y *= -1; vcam.up.negate(); vcam.up.set(0, -1, 0); vcam.lookAt(look); vcam.updateMatrixWorld(); vcam.projectionMatrixInverse.copy(cam.projectionMatrixInverse); u.uReflVP.value.multiplyMatrices(vcam.projectionMatrix, vcam.matrixWorldInverse);
     // 물 아래 것은 비치지 않게 가까운 면을 수면에 맞춘다
     pl.set(dir.set(0, 1, 0), -(py - .04)); pl.applyMatrix4(vcam.matrixWorldInverse); clip.set(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant); const P = vcam.projectionMatrix, E = P.elements; q4.set((Math.sign(clip.x) + E[8]) / E[0], (Math.sign(clip.y) + E[9]) / E[5], -1, (1 + E[10]) / E[14]); clip.multiplyScalar(2 / clip.dot(q4)); E[2] = clip.x; E[6] = clip.y; E[10] = clip.z + 1; E[14] = clip.w;
-    const off = []; for (const o of [mesh, SKY.mesh, ...hide]) if (o.visible) { o.visible = false; off.push(o); } const bg = scene.background; scene.background = null;
+    const off = []; for (const o of [mesh, SKY.mesh, ...hide]) if (o.visible) { o.visible = false; off.push(o); } cull(scene, cam.position, off); const bg = scene.background; scene.background = null;
     R.setRenderTarget(refl); R.setClearColor(0, 0); R.autoClear = true; R.render(scene, vcam); for (const o of off) o.visible = true; scene.background = bg; R.shadowMap.autoUpdate = false;
   }
   const c3 = new THREE.Vector3(), up = new THREE.Vector3(), ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };

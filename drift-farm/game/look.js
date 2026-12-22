@@ -129,7 +129,10 @@ export function realNew(name, o = {}) {
  { vec3 e1 = dFdx(-vViewPosition), e2 = dFdy(-vViewPosition), l1 = dFdx(rL), l2 = dFdy(rL), r1 = cross(e2, normal), r2 = cross(normal, e1); float det = dot(e1, r1);   // 물체 좌표의 기울기를 화면 좌표로 옮긴다
    if (abs(det) > 1e-14) { vec3 g = (r1 * dot(l1, rTn) + r2 * dot(l2, rTn)) / det; float gl = length(g); normal = normalize(normal + g * min(1., 1.2 / max(gl, 1e-4))); } }`);
   };
-  mt.customProgramCacheKey = () => 'real' + (uv ? 1 : 0) + grain; return mt;
+  mt.customProgramCacheKey = () => 'real' + (uv ? 1 : 0) + grain;
+  // three의 clone은 onBeforeCompile을 옮기지 않아 사본이 하얗게 나온다: 셰이더와 질감을 같이 넘긴다
+  mt.clone = function () { const ud = this.userData; this.userData = {}; const c = new THREE.MeshStandardMaterial().copy(this); this.userData = ud; c.userData = { ...ud }; c.onBeforeCompile = this.onBeforeCompile; c.customProgramCacheKey = this.customProgramCacheKey; c.clone = this.clone; return c; };
+  return mt;
 }
 // 재질 하나를 표준 재질로 (Lambert 등)
 export const std = o => new THREE.MeshStandardMaterial({ roughness: .9, metalness: 0, ...o });
