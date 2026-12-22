@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>새벽 뗏목 실시간 장면</title>
+<meta name="claude:search" content="새벽 바다에 떠 있는 나무 뗏목을 실시간 3D로 보여 주는 실사풍 장면. 등불, 감자 화분, 양동이, 상자, 밧줄이 놓인 뗏목과 먼 등대가 보인다. 끌어서 둘러보고 두 손가락으로 당겨 본다. 표류 농장 게임의 화질 시험용 three.js 데모.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#17151b;overflow:hidden;color:#f1e6dc;font:14px/1.4 system-ui,"Noto Sans KR",sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:#17151b;transition:opacity 1.4s;text-align:center;padding:24px}
+#load b{font-size:20px;font-weight:600}
+#bar{width:220px;height:3px;background:#3a3238}#bar i{display:block;height:100%;width:0;background:#ffb469}
+#hud{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;gap:8px;align-items:center}
+#hud button{min-height:44px;min-width:44px;padding:0 12px;border:0;border-radius:10px;background:rgba(18,15,20,.42);color:inherit;font:inherit;font-size:13px;font-variant-numeric:tabular-nums;cursor:pointer}
+#hud button:focus-visible{outline:2px solid #ffb469}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="새벽 바다 위의 뗏목"></canvas>
+<div id="hud"><button id="fps" title="화질 바꾸기">–</button><button id="full">전체 화면</button></div>
+<div id="load"><b id="msg">새벽 바다를 불러오는 중</b><div id="bar"><i></i></div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

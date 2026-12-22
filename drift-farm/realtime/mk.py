@@ -12,6 +12,8 @@ sub("    nx, nz = cx / w, cz / h;","    s=np.append(s,s[-1]+seg[-1]); X=np.appen
 sub("d = (hm(u, v) - .55) * depth","d = (hm(u, v) - .55) * depth; d[-1]=d[0]")
 sub("(j + 1) * nu + (i + 1) % nu, (j + 1) * nu + i) for j in range(nv - 1) for i in range(nu)]","(j + 1) * nu + (i + 1) % nu, (j + 1) * nu + i) for j in range(nv - 1) for i in range(nu-1)]")
 sub("        for i in range(nu):\n            a, b_","        for i in range(nu-1):\n            a, b_")
+# 옆면이 안쪽을 보고 있어 구우면 0이 된다: 뒤집는다
+sub("    for st, flip in ((0, 1)","    F = [f[::-1] for f in F]\n    for st, flip in ((0, 1)")
 sub("/ .006))","/ .015))"); sub("cu.bevel_resolution = 3","cu.bevel_resolution = 1"); sub("g = 90;","g = 48;")
 sub("    w = mth(nt, 'MAXIMUM'","    w = mth(nt, 'MAXIMUM'"); sub("ramp(nt, nz.outputs[0], .47, .62), .85))","ramp(nt, nz.outputs[0], .47, .62), .85)); w.node.name='WET'")
 exec(head)
