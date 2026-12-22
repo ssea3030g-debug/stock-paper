@@ -5,6 +5,9 @@
 import * as THREE from 'three';
 import { PX, ramp, hex, h2, fbm, texOf, woodPlanks, rock, glow, radialTex } from './px.js';
 import { mat, mesh } from './kit.js';
+import { weathered, wmat, photoMat } from './pbr.js';
+// 실사 생물(주인공·생물 스레드의 critters.js). 아직 올라가지 않은 판에서도 장소가 서도록 없으면 예전 모양을 쓴다
+const CR = await import('./critters.js').catch(() => null);
 
 // —— 장소 목록 —— k: 해역(등대 번호 0~6), edge: 가장자리 방위. type: 섬 지형('sea' = 땅 없이 바다 위). R: 섬 반지름
 // kind: gather(재료) · wreck(난파선) · challenge(도전) · move(이동·특수) · market(시장·이야기)
@@ -69,50 +72,43 @@ export function siteHeight(I, lx, lz, h) {
 let MT = null;
 function mats() {
   if (MT) return MT;
-  const rust = (s, base) => { const P = new PX(48, 48), R = ramp(base, .3), RU = ramp(['#2a1206', '#4a220c', '#6e3814', '#9a5420', '#b8743a'], .3);
-    P.fill((x, y) => { const n = fbm(x * .09, y * .09, s, 4), streak = fbm(x * .4, y * .03, s + 3, 2), r = n + (streak - .5) * .5 + (y / 48) * .25;
-      if (y % 16 === 0 || x % 24 === 0) return RU(.2 + n * .3, x, y); if (r > .72) return RU(.25 + (n - .5) + streak * .5, x, y);
-      return R(.35 + n * .5 - (x % 24 === 1 || y % 16 === 1 ? -.1 : 0), x, y); }); return P.done(); };
-  const fouled = (() => { const P = new PX(48, 48), R = ramp(['#0e140e', '#1c2a18', '#2c3e22', '#44542c', '#6a6a3a'], .3);
-    P.fill((x, y) => { const n = fbm(x * .12, y * .12, 31, 4), b = h2(x, y, 7); if (b > .965) return hex('#d8d0b8'); if (b > .94) return hex('#9a9480'); return R(n * .9 + (y / 48) * .2, x, y); }); return P.done(); })();
   const sail = (s, cols, holes) => { const P = new PX(32, 32), R = ramp(cols, .3);
     P.fill((x, y) => { const n = fbm(x * .2, y * .2, s, 3); if (holes && fbm(x * .15 + 9, y * .15, s + 4, 3) > .66 + (y / 32) * .1) return null; let v = .5 + (n - .5) * .5 - (x % 8 === 0 ? .12 : 0) - (y > 26 ? (y - 26) * .06 : 0); if (fbm(x * .3, y * .5, s + 7, 2) > .7) v -= .25; return R(v, x, y); }); return P.done(); };
-  const bone = (() => { const P = new PX(32, 32), R = ramp(['#6e6250', '#9a8c72', '#c4b496', '#e2d6bc', '#f2ead6'], .3);
-    P.fill((x, y) => { const n = fbm(x * .15, y * .4, 41, 4), p = h2(x, y, 3); let v = .55 + (n - .5) * .55 - (p > .93 ? .3 : 0); if (fbm(x * .1, y * .1, 44, 3) > .66) v -= .25; return R(v, x, y); }); return P.done(); })();
-  const glassT = (() => { const P = new PX(32, 32); P.fill((x, y) => { const f = x % 16 === 0 || y % 16 === 0; if (f) return hex('#2a3028'); const g = fbm(x * .2, y * .2, 9, 3); return [150 + g * 60 | 0, 170 + g * 50 | 0, 160 + g * 40 | 0]; }); return P.done(); })();
   const ccl = c => new THREE.Color(c);
-  MT = {
-    hull: mat(woodPlanks(48, 48, { seed: 21, pw: 5, cols: ['#1e1814', '#3a2e24', '#54463a', '#6e604e', '#8a7c66'] }), { rough: .95 }),
-    hullDark: mat(woodPlanks(48, 48, { seed: 23, pw: 5, cols: ['#120c0a', '#22180f', '#342418', '#463222', '#58402c'] }), { rough: .95 }),
-    hullWhite: mat(woodPlanks(48, 48, { seed: 24, pw: 5, cols: ['#4a4a44', '#76746a', '#a09c8c', '#c4bea8', '#d8d2bc'] }), { rough: .9 }),
-    deck: mat(woodPlanks(48, 48, { seed: 22, pw: 4, cols: ['#2a2018', '#4a3a2a', '#66523a', '#80684a', '#98805a'] }), { rough: .95 }),
-    fouled: mat(fouled, { rough: 1 }),
-    steel: (() => { const m = mat(rust(51, ['#1a2026', '#2c363e', '#404c56', '#56626c', '#6e7a84']), { rough: .7 }); m.metalness = .35; return m; })(),
-    steelW: (() => { const m = mat(rust(52, ['#4a4e50', '#74787a', '#9a9e9c', '#bcbeb8', '#d4d4cc']), { rough: .7 }); m.metalness = .25; return m; })(),
-    iron: new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: .6, metalness: .45 }),
-    brass: new THREE.MeshStandardMaterial({ color: '#8a6a30', roughness: .4, metalness: .7 }),
-    rope: new THREE.MeshStandardMaterial({ color: '#8a7048', roughness: 1 }),
-    sail: (() => { const t = texOf(sail(61, ['#4a4236', '#7a6e5a', '#a49478', '#c8b898'], true)); return new THREE.MeshStandardMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide, roughness: 1 }); })(),
-    sailBlack: (() => { const t = texOf(sail(62, ['#0a0a0c', '#1a1a1e', '#2a2a30', '#3a3a42'], true)); return new THREE.MeshStandardMaterial({ map: t, alphaTest: .5, side: THREE.DoubleSide, roughness: 1 }); })(),
-    canvas: (() => { const t = texOf(sail(63, ['#3a3426', '#5e5640', '#847a5a', '#a89c74'], false)); return new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 1 }); })(),
-    bone: mat(bone, { rough: .85 }),
-    rock: mat(rock(64, 64, { seed: 71, cols: ['#16161a', '#2a2a2e', '#3e3c3e', '#54504e', '#6e6862', '#8a847a'] }), { rough: 1 }),
-    darkRock: mat(rock(64, 64, { seed: 72, cols: ['#08080a', '#141416', '#202022', '#2e2c2c', '#3e3a38', '#504a44'] }), { rough: .9 }),
-    glass: new THREE.MeshStandardMaterial({ map: texOf(glassT), color: '#cfe0d0', transparent: true, opacity: .38, roughness: .15, metalness: .1, depthWrite: false, side: THREE.DoubleSide }),
-    frame: new THREE.MeshStandardMaterial({ color: '#2e3430', roughness: .55, metalness: .5 }),
-    soil: new THREE.MeshStandardMaterial({ color: '#2a1e14', roughness: 1 }),
-    leaf: new THREE.MeshStandardMaterial({ color: '#3e7a3a', roughness: .9, emissive: '#0c1a0a' }),
-    leafD: new THREE.MeshStandardMaterial({ color: '#2a5a2e', roughness: .9, emissive: '#081408' }),
-    red: new THREE.MeshStandardMaterial({ color: '#8a1e1e', roughness: .8 }),
-    yellow: new THREE.MeshStandardMaterial({ color: '#c8a020', roughness: .8 }),
-    drum: (() => { const m = mat(rust(53, ['#2a3a1a', '#3e5226', '#566c34', '#6e8644', '#8aa058']), { rough: .7 }); m.metalness = .3; return m; })(),
+  const holes = (seed, cols, h) => { const t = texOf(sail(seed, cols, h)); t.magFilter = t.minFilter = THREE.LinearFilter; return t; };
+  MT = {   // 사진 질감 재질(pbr.js). 녹물·물때는 weathered/wmat가, 비·물가 젖음·눈은 look.js가 얹는다
+    hull: weathered('hullWood'),
+    hullDark: wmat('planks_dark', { a: [.045, .038, .03], stain: 'planks_grey', sa: [.025, .023, .02], cov: .55, grain: 'x' }),
+    hullWhite: wmat('planks_paint', { a: [.36, .34, .3], stain: 'planks_grey', sa: [.06, .055, .05], cov: .6, streak: .6, grain: 'x' }),
+    deck: photoMat('planks', { a: [.13, .09, .06], grain: 'x' }),
+    fouled: wmat('rock_wet', { a: [.035, .045, .028], stain: 'rock_mossy', sa: [.03, .045, .02], cov: .4, foul: 1.4, salt: .8 }),
+    steel: weathered('steel'), steelW: weathered('steelW'), iron: weathered('iron'), brass: weathered('brass'),
+    rope: photoMat('burlap', { a: [.22, .17, .1], m: .4 }),
+    sail: photoMat('linen', { a: [.33, .3, .24], m: .6, both: true, alphaMap: holes(61, ['#fff', '#fff', '#fff', '#fff'], true), alphaTest: .5 }),
+    sailBlack: photoMat('linen', { a: [.025, .024, .026], m: .6, both: true, alphaMap: holes(62, ['#fff', '#fff', '#fff', '#fff'], true), alphaTest: .5 }),
+    canvas: photoMat('burlap', { a: [.2, .17, .11], m: .8, both: true }),
+    bone: wmat('p_marble', { a: [.5, .45, .36], stain: 'rock_wet', sa: [.12, .1, .07], cov: .58, streak: .5, moss: .4 }),
+    rock: photoMat('seaside', { a: [.075, .07, .064] }),
+    darkRock: photoMat('rock_dark', { a: [.03, .028, .027] }),
+    glass: new THREE.MeshPhysicalMaterial({ color: '#7f9890', transparent: true, opacity: .3, roughness: .06, metalness: 0, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }),
+    frame: weathered('steel'),
+    soil: photoMat('dirt', { a: [.06, .045, .03] }),
+    leaf: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(.05, .11, .035, THREE.LinearSRGBColorSpace), roughness: .75 }),
+    leafD: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(.03, .07, .025, THREE.LinearSRGBColorSpace), roughness: .75 }),
+    red: weathered('red'),
+    yellow: weathered('drum'),
+    drum: wmat('p_verd', { a: [.04, .07, .03], stain: 'p_iron', sa: [.1, .045, .02], metal: [.1, .05], cov: .5 }),
     lampOn: new THREE.MeshBasicMaterial({ color: '#ffd38a' }),
-    dark: new THREE.MeshStandardMaterial({ color: '#0c0a0a', roughness: 1 }),
-    cloth: new THREE.MeshStandardMaterial({ color: '#6a4a3a', roughness: 1 }),
+    dark: photoMat('rock_dark', { a: [.012, .011, .011] }),
+    cloth: photoMat('burlap', { a: [.13, .08, .055], m: .4 }),
     ccl,
   };
   return MT;
 }
+// 물들인 천: 거친 아마포 사진에 색을 입힌다. 색은 바래고(채도·밝기를 낮춤) 양면
+const CLOTH = new Map();
+function cloth(c, both = true) { const k = c + both; if (CLOTH.has(k)) return CLOTH.get(k); const col = new THREE.Color(c), hsl = {}; col.getHSL(hsl); col.setHSL(hsl.h, hsl.s * .72, hsl.l * .86);
+  const m = photoMat('linen', { a: [col.r * .85, col.g * .85, col.b * .85], m: .5, both }); CLOTH.set(k, m); return m; }
 // —— 기하 도우미 ——
 const sh = m => { m.castShadow = m.receiveShadow = true; return m; };
 const add = (g, geo, m, x = 0, y = 0, z = 0, ry = 0, o = {}) => { const me = o.uv === false ? new THREE.Mesh(geo, m) : mesh(geo, m); me.castShadow = o.cast ?? true; me.receiveShadow = true; me.position.set(x, y, z); me.rotation.y = ry; if (o.rx) me.rotation.x = o.rx; if (o.rz) me.rotation.z = o.rz; g.add(me); return me; };
@@ -142,8 +138,8 @@ function deckGeo(o) { const { L, B, u0 = 0, u1 = 1, sheer = .35, nu = 24, drop =
 // 배 한 척(또는 조각): 선체 위·아래, 갑판, 드러난 늑골
 function shipBody(o) { const M = mats(), g = new THREE.Group(), side = { side: THREE.DoubleSide };
   const up = new THREE.Mesh(hullGeo({ ...o, part: 'up' }), o.mUp || M.hull), lo = new THREE.Mesh(hullGeo({ ...o, part: 'lo' }), M.fouled);
-  for (const m of [up, lo]) { m.material = m.material.clone(); Object.assign(m.material, side); m.material.map = m.material.map.clone(); m.material.map.wrapS = m.material.map.wrapT = THREE.RepeatWrapping; m.material.map.needsUpdate = true; sh(m); g.add(m); }
-  if (o.deck !== false) { const dk = new THREE.Mesh(deckGeo(o), M.deck.clone()); dk.material.side = THREE.DoubleSide; dk.material.map = dk.material.map.clone(); dk.material.map.wrapS = dk.material.map.wrapT = THREE.RepeatWrapping; sh(dk); g.add(dk); }
+  for (const m of [up, lo]) { m.material = m.material.clone(); Object.assign(m.material, side); sh(m); g.add(m); }
+  if (o.deck !== false) { const dk = new THREE.Mesh(deckGeo(o), M.deck.clone()); dk.material.side = THREE.DoubleSide; sh(dk); g.add(dk); }
   if (o.ribs) for (const u of o.ribs) { const pts = []; for (let j = 0; j <= 10; j++) { const th = j / 10 * Math.PI, w = o.B / 2 * (u > .55 ? Math.pow(Math.cos((u - .55) / .45 * Math.PI / 2), .75) : 1), c = Math.cos(th), s = Math.sin(th);
       pts.push(new THREE.Vector3((u - .5) * o.L, (o.sheer ?? .35) * (2 * u - 1) ** 2 - (o.D + .1) * (1 - Math.pow(1 - s, 2.2)) + (j === 0 || j === 10 ? -h2(j, u * 99 | 0, 5) * .8 : 0), Math.sign(c) * Math.pow(Math.abs(c), .62) * w * .97)); }
     const t = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, .09, 5), M.hullDark); sh(t); g.add(t); }
@@ -158,7 +154,7 @@ function barrelM(g, x, y, z, r = .3, h = .8, M2, lay) { const M = mats(), b = ne
   const m = new THREE.Mesh(bd, M2 || M.hullDark); sh(m); b.add(m); for (const yy of [-.32, .32]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r * .97, .02, 4, 16).rotateX(Math.PI / 2), M.iron); ring.position.y = yy * h; b.add(ring); }
   b.position.set(x, y + (lay ? r : h / 2), z); if (lay) b.rotation.z = Math.PI / 2; b.rotation.y = lay || 0; g.add(b); return b; }
 // 사람 자리표시(NPC 단계 전): 두건·외투·막대 — 어둠 속 실루엣이 읽히게 단순한 덩어리
-function figure(o = {}) { const g = new THREE.Group(), cl = new THREE.MeshStandardMaterial({ color: o.coat || '#4a3a2e', roughness: 1 }), sk = new THREE.MeshStandardMaterial({ color: '#b07a58', roughness: .9 });
+function figure(o = {}) { const g = new THREE.Group(), cl = cloth(o.coat || '#4a3a2e', false), sk = new THREE.MeshStandardMaterial({ color: '#b07a58', roughness: .9 });
   const body = sh(new THREE.Mesh(new THREE.CylinderGeometry(.2, .32, 1.05, 8).translate(0, .62, 0), cl)); g.add(body);
   const head = sh(new THREE.Mesh(new THREE.SphereGeometry(.15, 10, 8), sk)); head.position.y = 1.32; g.add(head);
   const hat = sh(new THREE.Mesh(o.hat === 'hood' ? new THREE.SphereGeometry(.19, 10, 8, 0, 6.283, 0, 1.9) : new THREE.CylinderGeometry(.08, .3, .14, 12), new THREE.MeshStandardMaterial({ color: o.hatC || '#3a2c1e', roughness: 1 }))); hat.position.y = o.hat === 'hood' ? 1.33 : 1.45; g.add(hat);
@@ -306,7 +302,7 @@ BUILD.bone6 = (I, g, H) => {   // 거대 고래 뼈: 모래톱에서 솟은 갈�
 };
 // 바다 위 장소(땅 없음): 무리를 지은 물체가 물결을 탄다. fl: 땅이 솟아도 늘 물 위에 있도록 isle 들림을 상쇄하는 묶음
 const SEA = {};
-function whaleMesh(L) { const M = mats(), g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+function whaleMesh(L) { if (CR) return CR.whaleMesh(L); const M = mats(), g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const prof = [[0, -.5], [.18, -.46], [.32, -.36], [.42, -.15], [.44, .05], [.4, .25], [.3, .42], [.16, .5], [.04, .54], [0, .55]].map(([r, y]) => new THREE.Vector2(r * L * .28, y * L));
   const geo = new THREE.LatheGeometry(prof, 18).rotateX(-Math.PI / 2); geo.scale(1, .78, 1);
   const col = [], p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), z = p.getZ(i), n = h2(i, 3, 9); const belly = y < -.05 * L ? .55 : 0; let c = .2 + belly; if (n > .97 && y > 0) c = .75; col.push(c * .9, c * .95, c * 1.05); }
@@ -332,31 +328,33 @@ SEA.ranch1 = (I, g) => {   // 바다 목장: 부표 고리에 그물을 친 가�
     pen.add(sh(new THREE.Mesh(new THREE.TorusGeometry(r, .22, 8, 40).rotateX(Math.PI / 2), M.hullDark)));
     for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283, fb = new THREE.Mesh(new THREE.SphereGeometry(.3, 8, 6), k % 2 ? M.red : M.yellow); fb.position.set(Math.cos(a) * r, .1, Math.sin(a) * r); sh(fb); pen.add(fb);
       const post = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, 1, 4), M.hullDark); post.position.set(Math.cos(a) * r, .55, Math.sin(a) * r); pen.add(post); }
-    const net = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 28, 1, true).translate(0, .55, 0), new THREE.MeshStandardMaterial({ color: '#2a2a22', transparent: true, opacity: .35, side: THREE.DoubleSide, roughness: 1, depthWrite: false })); pen.add(net);
-    for (let f = 0; f < 5; f++) { const fish = new THREE.Mesh(new THREE.SphereGeometry(.18, 6, 4).scale(2, .6, .7), new THREE.MeshStandardMaterial({ color: '#8a9aa8', roughness: .4, metalness: .3 })); fish.userData.f = [f * 1.3, r * (.3 + h2(f, x | 0, 3) * .5)]; pen.add(fish); pen.userData.fish = (pen.userData.fish || []).concat(fish); } }
+    const net = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 28, 1, true).translate(0, .55, 0), photoMat('burlap', { a: [.03, .03, .025], m: .25, both: true, transparent: true, opacity: .45, depthWrite: false })); pen.add(net);
+    for (let f = 0; f < 5; f++) { const fish = CR ? CR.fishMesh(.42 + h2(f, 7, 3) * .2) : new THREE.Mesh(new THREE.SphereGeometry(.18, 6, 4).scale(2, .6, .7), new THREE.MeshStandardMaterial({ color: '#8a9aa8', roughness: .4, metalness: .3 })); fish.userData.f = [f * 1.3, r * (.3 + h2(f, x | 0, 3) * .5)]; pen.add(fish); pen.userData.fish = (pen.userData.fish || []).concat(fish); } }
   const barge = new THREE.Group(); barge.position.set(-1, 0, -.5); fl.add(barge); bobs.push(barge);
   add(barge, new THREE.BoxGeometry(6, .5, 4), M.deck, 0, .05, 0); for (const s of [-1, 1]) add(barge, new THREE.CylinderGeometry(.45, .45, 6.2, 10).rotateZ(Math.PI / 2), M.drum, 0, -.25, s * 1.6, 0, { uv: false });
   add(barge, new THREE.BoxGeometry(2.6, 1.8, 2), M.hull, -1.2, 1.2, 0); const roof = add(barge, new THREE.BoxGeometry(3, .1, 2.6), M.canvas, -1.2, 2.25, 0); roof.rotation.z = .12;
-  for (let k = 0; k < 4; k++) { const ck = new THREE.Group(); ck.position.set(1 + (k % 2) * .9, .32, -.8 + (k >> 1) * 1.2); barge.add(ck); ck.add(sh(new THREE.Mesh(new THREE.SphereGeometry(.16, 8, 6).scale(1.2, 1, .9), new THREE.MeshStandardMaterial({ color: k % 2 ? '#e8dcc4' : '#8a5a32', roughness: 1 }))));
-    const hd = new THREE.Mesh(new THREE.SphereGeometry(.08, 6, 5), ck.children[0].material); hd.position.set(.15, .14, 0); ck.add(hd); const cm = new THREE.Mesh(new THREE.BoxGeometry(.04, .06, .02), M.red); cm.position.set(.16, .23, 0); ck.add(cm); ck.userData.ck = k; }
+  for (let k = 0; k < 4; k++) { const ck = new THREE.Group(); ck.position.set(1 + (k % 2) * .9, .32, -.8 + (k >> 1) * 1.2); barge.add(ck); if (CR) { const hen = CR.henModel(k % 2 === 1); hen.position.y = .12; hen.traverse(o => { if (o.isMesh) o.castShadow = true; }); ck.add(hen); ck.userData.hen = hen; } else { ck.add(sh(new THREE.Mesh(new THREE.SphereGeometry(.16, 8, 6).scale(1.2, 1, .9), new THREE.MeshStandardMaterial({ color: k % 2 ? '#e8dcc4' : '#8a5a32', roughness: 1 }))));
+    const hd = new THREE.Mesh(new THREE.SphereGeometry(.08, 6, 5), ck.children[0].material); hd.position.set(.15, .14, 0); ck.add(hd); const cm = new THREE.Mesh(new THREE.BoxGeometry(.04, .06, .02), M.red); cm.position.set(.16, .23, 0); ck.add(cm); } ck.userData.ck = k; }
   const npc = figure({ coat: '#5a4a32', staff: true }); npc.position.set(1.5, .3, 1.2); npc.rotation.y = -1; barge.add(npc);
   for (const [a, b] of [[[-1, -.5], [-7, -4]], [[-1, -.5], [6, -5]], [[-1, -.5], [0, 7]]]) { const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); const wk = new THREE.Group(); wk.position.set((a[0] + b[0]) / 2, .05, (a[1] + b[1]) / 2); wk.rotation.y = -Math.atan2(dz, dx); fl.add(wk);
     for (let s = -L / 2 + 2.5; s < L / 2 - 3; s += .5) { const pl = new THREE.Mesh(new THREE.BoxGeometry(.42, .06, 1), M.deck); pl.position.x = s; pl.rotation.x = (h2(s * 9 | 0, 1, 3) - .5) * .06; sh(pl); wk.add(pl); } }
   return { fl, tick: t => { bobs.forEach((o, i) => bob(o, t, i * 1.7, .06)); npc.userData.idle(t, 1); for (const pen of bobs) for (const f of pen.userData.fish || []) { const [ph, r] = f.userData.f, a = t * .6 + ph; f.position.set(Math.cos(a) * r, -.15 + Math.sin(t * 2 + ph) * .05, Math.sin(a) * r); f.rotation.y = -a - Math.PI / 2; }
-    barge.children.forEach(c => { if (c.userData.ck != null) { c.rotation.y = Math.sin(t * .7 + c.userData.ck) * 1.5; c.children[1].position.y = .14 - Math.max(0, Math.sin(t * 3 + c.userData.ck * 2)) * .08; } }); } };
+    barge.children.forEach(c => { if (c.userData.ck != null) { c.rotation.y = Math.sin(t * .7 + c.userData.ck) * 1.5; const peck = Math.max(0, Math.sin(t * 3 + c.userData.ck * 2)); if (c.userData.hen) { const hd = c.userData.hen.userData.hd; if (hd) hd.rotation.z = -peck * .9; } else c.children[1].position.y = .14 - peck * .08; } }); } };
 };
 SEA.jelly2 = (I, g) => {   // 해파리 번식지: 반투명 갓과 늘어진 촉수가 맥박치듯 떠다닌다. 밤엔 푸르게 빛나며 촘촘히 모인다
   const fl = new THREE.Group(); g.add(fl); const J = [], N = 60;
   const bellM = new THREE.MeshStandardMaterial({ color: '#c8a0e8', transparent: true, opacity: .55, roughness: .2, emissive: '#6a3aa8', emissiveIntensity: .3, side: THREE.DoubleSide, depthWrite: false });
   const tenM = new THREE.LineBasicMaterial({ color: '#d8b8f0', transparent: true, opacity: .5 });
-  for (let i = 0; i < N; i++) { const j = new THREE.Group(), s = .6 + h2(i, 1, 4) * .7, gw = glow('#9a7aff', s * 3.2, .6); gw.position.y = .2; j.add(gw); const bell = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, 6.283, 0, Math.PI * .55), bellM); bell.scale.set(s, s * .7, s); bell.renderOrder = 3; j.add(bell);
+  for (let i = 0; i < N; i++) { const j = new THREE.Group(), s = .6 + h2(i, 1, 4) * .7, gw = glow('#9a7aff', s * 3.2, .6); gw.position.y = .2; j.add(gw); let bell;
+    if (CR) { const jm = CR.jellyMesh(1); bell = jm.userData.bell; j.add(jm); } else { bell = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8, 0, 6.283, 0, Math.PI * .55), bellM); bell.renderOrder = 3; j.add(bell);
     const tg = new THREE.BufferGeometry(), pts = []; for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283; for (let q = 0; q < 6; q++) { pts.push(Math.cos(a) * s * .6, -q * s * .5, Math.sin(a) * s * .6, Math.cos(a) * s * .6, -(q + 1) * s * .5, Math.sin(a) * s * .6); } }
-    tg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); j.add(new THREE.LineSegments(tg, tenM));
-    const a = h2(i, 2, 4) * 6.283, d = Math.sqrt(h2(i, 3, 4)) * I.R * .8; j.userData = { a, d, s, ph: h2(i, 5, 4) * 6, bell, gw }; fl.add(j); J.push(j); }
+    tg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); j.add(new THREE.LineSegments(tg, tenM)); }
+    const bs = CR ? 1 : s; if (CR) j.children[1].scale.setScalar(s); else bell.scale.set(s, s * .7, s);
+    const a = h2(i, 2, 4) * 6.283, d = Math.sqrt(h2(i, 3, 4)) * I.R * .8; j.userData = { a, d, s, bs, ph: h2(i, 5, 4) * 6, bell, gw }; fl.add(j); J.push(j); }
   const glowS = { material: {} };
-  return { fl, tick: (t, dt, R) => { const night = R.night(), k = night ? 1 : .35; bellM.emissiveIntensity = night ? 1.6 : .55; glowS.material.opacity = night ? .5 : 0;
+  return { fl, tick: (t, dt, R) => { const night = R.night(), k = night ? 1 : .35; bellM.emissiveIntensity = night ? 1.6 : .55; if (CR) { const jm = CR.jellyMats(), e = night ? 1.2 : 0; jm.bell.emissiveIntensity = e; jm.arm.emissiveIntensity = e * .6; jm.ten.emissiveIntensity = e * .5; } glowS.material.opacity = night ? .5 : 0;
     for (const j of J) { const u = j.userData, pul = Math.sin(t * 2.2 + u.ph), d = u.d * (night ? .7 : 1.25) + Math.sin(t * .1 + u.ph) * 3, a = u.a + t * .02;
-      j.position.set(Math.cos(a) * d, -u.s * (.42 + (1 - k) * .3) + pul * .04, Math.sin(a) * d); u.gw.visible = night; u.gw.material.opacity = .5 + pul * .3; u.bell.scale.set(u.s * (1 + pul * .12), u.s * .7 * (1 - pul * .15), u.s * (1 + pul * .12)); } } };
+      j.position.set(Math.cos(a) * d, -u.s * (.42 + (1 - k) * .3) + pul * .04, Math.sin(a) * d); u.gw.visible = night; u.gw.material.opacity = .5 + pul * .3; u.bell.scale.set(u.bs * (1 + pul * .12), u.bs * (CR ? 1 : .7) * (1 - pul * .15), u.bs * (1 + pul * .12)); } } };
 };
 SEA.vent6 = (I, g) => {   // 심해 열수구: 물 위로 솟은 검은 굴뚝(열수 침전물), 갈라진 틈의 붉은 빛, 끓어오르는 물거품과 김 기둥
   const M = mats(), fl = new THREE.Group(); g.add(fl); const V = [];
@@ -408,7 +406,7 @@ BUILD.dock1 = (I, g, H) => {   // 곳간단 선착장: 말뚝 위 잔교, 함석
   for (const s of [-1, 1]) { const leg = add(cr, new THREE.CylinderGeometry(.1, .12, 6, 6), M.hullDark, 0, 2.9, s * .9, 0, { uv: false }); leg.rotation.x = s * .16; }
   const boom = add(cr, new THREE.CylinderGeometry(.08, .1, 6, 6), M.hullDark, 2.2, 5, 0, 0, { uv: false }); boom.rotation.z = -1.0;
   const hang = new THREE.Mesh(new THREE.SphereGeometry(.6, 8, 6).scale(1, .9, 1), M.canvas); hang.position.set(4.6, 3, 0); sh(hang); cr.add(hang);
-  const fp = add(g, new THREE.CylinderGeometry(.05, .06, 7, 5), M.hullDark, -5, H(-5, 2) + 3.5, 2, 0, { uv: false }); const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1, 6, 3), new THREE.MeshStandardMaterial({ color: '#7a1616', side: THREE.DoubleSide, roughness: 1 })); flag.position.set(.8, 3, 0); fp.add(flag);
+  const fp = add(g, new THREE.CylinderGeometry(.05, .06, 7, 5), M.hullDark, -5, H(-5, 2) + 3.5, 2, 0, { uv: false }); const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1, 6, 3), cloth('#7a1616')); flag.position.set(.8, 3, 0); fp.add(flag);
   const guards = []; for (const [d, s] of [[e + 1, -1], [e + 6, 1]]) { const f = figure({ coat: '#3a2a20', hatC: '#5a1a14', staff: true }); f.position.set(d, 1.15, s * .6); f.rotation.y = Math.PI; pier.add(f); guards.push(f); }
   const tip = I.R + 11; return { spots: [{ x: tip * ca, z: tip * sa, n: '잔교 끝', sea: { x: tip * ca, z: tip * sa, r: 9 } }], solids: [{ x: -2, z: -3, r: 3.4 }, { x: 3, z: 4, r: 3 }],
     tick: t => { flag.rotation.y = Math.sin(t * 2.1) * .35; guards.forEach((f, i) => f.userData.idle(t, i * 2)); hang.rotation.y = Math.sin(t * .6) * .3; } };
@@ -467,10 +465,10 @@ BUILD.tree4 = (I, g, H) => {   // 벼락 맞은 거목: 갈라진 검은 줄기,
 };
 BUILD.meteor = (I, g, H) => {   // 별똥 낙하지: 크레이터 한가운데 갈라진 운석, 둘레의 검은 유리질 바위, 떨어질 땐 하늘을 긋는 불덩이
   const M = mats(), y0 = H(0, 0);
-  const hotM = new THREE.MeshStandardMaterial({ map: M.darkRock.map, color: '#4a4040', roughness: .6, metalness: .4, emissive: '#ff5010', emissiveIntensity: .2 });
+  const hotM = photoMat('rock_dark', { a: [.04, .035, .033], rough: .7, emissive: '#ff5010', emissiveIntensity: .2 });
   const met = new THREE.Mesh(rockGeo(1.6, 7.7, .8), hotM); met.position.set(0, y0 + .5, 0); sh(met); g.add(met);
   for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283 + h2(k, 1, 3), d = I.R * (.66 + h2(k, 2, 3) * .25), x = Math.cos(a) * d, z = Math.sin(a) * d, r = .5 + h2(k, 3, 3) * 1.2;
-    const rk = new THREE.Mesh(rockGeo(r, k * 1.3, 1.1), new THREE.MeshStandardMaterial({ map: M.darkRock.map, color: '#2a2630', roughness: .25, metalness: .5 })); rk.position.set(x, H(x, z) + r * .3, z); rk.rotation.set(a, k, 0); sh(rk); g.add(rk); }
+    const rk = new THREE.Mesh(rockGeo(r, k * 1.3, 1.1), photoMat('rock_dark', { a: [.03, .028, .032], rough: .35, metal: .3 })); rk.position.set(x, H(x, z) + r * .3, z); rk.rotation.set(a, k, 0); sh(rk); g.add(rk); }
   const smoke = puffs(14, '#3a3634'); smoke.position.set(0, y0 + 1, 0); g.add(smoke);
   const fire = glow('#ffb060', 14, 1.4); fire.visible = false; g.add(fire); const trailG = new THREE.BufferGeometry(); trailG.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
   const trail = new THREE.Line(trailG, new THREE.LineBasicMaterial({ color: '#ffd090', transparent: true, opacity: .9, fog: false })); trail.frustumCulled = false; trail.visible = false; g.add(trail);
@@ -495,14 +493,14 @@ BUILD.city6 = (I, g, H) => {   // 침몰 도시 입구: 물에 반쯤 잠긴 큰
     tick: t => { gas.userData.tick(t, 4, 3, 5, 9, .3); gas2.userData.tick(t, 6, 2.5, 6, 11, .22); lt.intensity = 2.5 + Math.sin(t * 1.3) * .8; } };
 };
 BUILD.mirage = (I, g, H) => {   // 신기루 섬: 흰 돌 기둥이 둥글게 선 옛 사당과 제단 위 상자. 새벽이 아니면 아지랑이처럼 비치고 흩어진다
-  const M = mats(), stone = new THREE.MeshStandardMaterial({ color: '#d8d0c0', roughness: .8 });
+  const M = mats(), stone = weathered('stone');
   for (let k = 0; k < 10; k++) { const q = k / 10 * 6.283, x = Math.cos(q) * 5, z = Math.sin(q) * 5, hh = h2(k, 1, 5) < .3 ? 1 + h2(k, 2, 5) * 1.5 : 4; add(g, new THREE.CylinderGeometry(.35, .42, hh, 12), stone, x, H(x, z) + hh / 2, z, 0, { uv: false });
     if (hh > 3) add(g, new THREE.BoxGeometry(1, .3, 1), stone, x, H(x, z) + hh + .1, z, q, { uv: false }); }
   const y0 = H(0, 0); add(g, new THREE.BoxGeometry(2, .9, 1.2), stone, 0, y0 + .4, 0, 0, { uv: false });
   const chest = new THREE.Group(); chest.position.set(0, y0 + .85, 0); g.add(chest); add(chest, new THREE.BoxGeometry(.9, .5, .6), M.hullDark, 0, .25, 0); const lid = add(chest, new THREE.CylinderGeometry(.3, .3, .9, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), M.hullDark, 0, .5, 0, 0, { uv: false });
   add(chest, new THREE.BoxGeometry(.94, .06, .64), M.brass, 0, .45, 0); const gl = glint(g, 0, y0 + 1.8, 0);
   let gm = null, shown = -1; const setGhost = (k) => { if (!gm) { gm = []; g.traverse(o => { if (o.isMesh || o.isInstancedMesh) { o.material = o.material.clone(); gm.push(o.material); o.userData.op0 = o.material.opacity; } }); }
-    for (const m of gm) { const ghost = k < .99; if (m.transparent !== ghost) { m.transparent = ghost; m.needsUpdate = true; } m.opacity = ghost ? k : 1; m.depthWrite = !ghost; } };
+    for (const m of gm) { const ghost = k < .99; if (!!m.alphaHash !== ghost) { m.alphaHash = ghost; m.transparent = false; m.needsUpdate = true; } m.opacity = ghost ? k : 1; } };   // 섞지 않고 점으로 거르는 반투명: 해 질 녘 안개색에 하얗게 뜨지 않고 아지랑이처럼 일렁인다
   return { spots: [{ x: 0, z: 1.2, n: '제단' }], solids: [{ x: 0, z: 0, r: 1.2 }],
     tick: (t, dt, R) => { const real = I.site.real, k = real ? 1 : .12 + .08 * Math.sin(t * 2.3) + .05 * Math.sin(t * 7.1); g.scale.y = real ? 1 : 1 + .04 * Math.sin(t * 3); if (Math.abs(k - shown) > .01) { setGhost(k); shown = k; } gl.visible = real; } };
 };
@@ -511,7 +509,7 @@ BUILD.scrap3 = (I, g, H) => {   // 폐선 고철 시장: 모래톱에 얹힌 녹
   const b = shipBody({ L: 19, B: 5.2, D: 2.8, seed: 41, mUp: M.steel, sheer: .25 }); b.position.set(0, H(0, 0) + 1.4, 0); b.rotation.set(.02, 0, .06); root.add(b);
   const cols = ['#8a3a2a', '#2a5a6a', '#8a7a2a', '#4a6a3a'];
   for (let k = 0; k < 4; k++) { const st = new THREE.Group(); st.position.set(-6 + k * 3.3, .05, (k % 2 ? 1 : -1) * .9); b.add(st); for (const [x, z] of [[-1, -.8], [1, -.8], [-1, .8], [1, .8]]) add(st, new THREE.CylinderGeometry(.04, .04, 2, 4), M.iron, x, 1, z, 0, { uv: false });
-    const tarp = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.9, 4, 3), new THREE.MeshStandardMaterial({ color: cols[k], roughness: 1, side: THREE.DoubleSide })); tarp.rotation.x = -Math.PI / 2 + .12; tarp.position.y = 2.05; sh(tarp); st.add(tarp);
+    const tarp = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.9, 4, 3), cloth(cols[k])); tarp.rotation.x = -Math.PI / 2 + .12; tarp.position.y = 2.05; sh(tarp); st.add(tarp);
     add(st, new THREE.BoxGeometry(1.8, .7, .6), M.hull, 0, .35, -.4); for (let q = 0; q < 4; q++) add(st, new THREE.CylinderGeometry(.08, .08, .3 + q * .05, 6), q % 2 ? M.brass : M.iron, -.6 + q * .4, .85, -.4, 0, { uv: false }); }
   for (let k = 0; k < 18; k++) { const x = 3 + h2(k, 1, 6) * 5, z = 4 + h2(k, 2, 6) * 3, s = .3 + h2(k, 3, 6) * .6, m = k % 3 ? new THREE.BoxGeometry(s, s * .5, s * 1.4) : new THREE.CylinderGeometry(s * .4, s * .4, s * 1.6, 8).rotateZ(1.2);
     const pc = new THREE.Mesh(m, M.steel); pc.position.set(x, H(x, z) + s * .3 + (k > 12 ? .5 : 0), z); pc.rotation.set(k, k * 2, k * .5); sh(pc); g.add(pc); }
@@ -531,7 +529,7 @@ BUILD.smug5 = (I, g, H) => {   // 해적 밀수 기지: 절벽 아래 바위 아
   const lamps = []; for (const [x, z] of [[e - 1, 1.3], [e + 3, -1.3], [e + 6, 1.3]]) { add(root, new THREE.CylinderGeometry(.04, .05, 2, 5), M.hullDark, x, 1.9, z, 0, { uv: false }); const gl = glow('#ffb050', 2, 1.2); gl.position.set(x, 3, z); root.add(gl); lamps.push(gl); }
   const lt = new THREE.PointLight('#ffa040', 6, 18, 1.6); lt.position.set(e + 1, 3, 0); root.add(lt);
   const fp = add(root, new THREE.CylinderGeometry(.05, .06, 6, 5), M.hullDark, e - 5, H((e - 5) * ca, (e - 5) * sa) + 3, -2.5, 0, { uv: false });
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1, 6, 3), new THREE.MeshStandardMaterial({ color: '#0c0c0e', side: THREE.DoubleSide, roughness: 1 })); flag.position.set(.75, 2.5, 0); fp.add(flag);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1, 6, 3), cloth('#0c0c0e')); flag.position.set(.75, 2.5, 0); fp.add(flag);
   const sk = new THREE.Mesh(new THREE.CircleGeometry(.22, 10), new THREE.MeshBasicMaterial({ color: '#d8d0c0', side: THREE.DoubleSide })); sk.position.z = .01; flag.add(sk);
   const npcs = []; for (const [x, z, c] of [[e + 1, .6, '#2a2026'], [e - 3, -1.6, '#3a1a1a']]) { const f = figure({ coat: c, hat: 'hood', hatC: '#141014' }); f.position.set(x, x > e - 2 ? .95 : H(x * ca, x * sa), z); f.rotation.y = Math.PI; root.add(f); npcs.push(f); }
   const tip = e + 6; return { spots: [{ x: tip * ca, z: tip * sa, n: '숨은 선착장', sea: { x: tip * ca, z: tip * sa, r: 10 } }], solids: [],
@@ -635,7 +633,7 @@ const line = (g, a, b, r, m) => { const d = new THREE.Vector3(b[0] - a[0], b[1] 
 function goods(p, id, M, x, y, z, s) { const G = new THREE.Group(); G.position.set(x, y, z); p.add(G); const fx = [];
   const jar = (gx, gz, col, glowC) => { const j = add(G, new THREE.CylinderGeometry(.09, .1, .26, 10), new THREE.MeshStandardMaterial({ color: col, roughness: .2, metalness: .1, transparent: true, opacity: .85 }), gx, .13 + .92, gz, 0, { uv: false }); if (glowC) { const l = glow(glowC, .5, .7); l.position.set(gx, 1.1, gz); G.add(l); fx.push(l); } return j; };
   switch (id) {
-    case 'fish': for (let i = 0; i < 4; i++) { const f = add(G, new THREE.SphereGeometry(.12, 8, 6).scale(2.2, .7, .9), new THREE.MeshStandardMaterial({ color: ['#8a9aa8', '#a88a6a', '#7a8a7a', '#b0b8c0'][i], roughness: .4, metalness: .3 }), -.5 + i * .33, 1.0, 0, i * .4, { uv: false }); }
+    case 'fish': for (let i = 0; i < 4; i++) { if (CR) { const f = CR.fishMesh(.36 + i * .03); if (f.userData.setDry) f.userData.setDry(1); f.position.set(-.5 + i * .33, .97, 0); f.rotation.set(Math.PI / 2, 0, .3 + i * .4); f.traverse(o => { if (o.isMesh) o.castShadow = true; }); G.add(f); continue; } const f = add(G, new THREE.SphereGeometry(.12, 8, 6).scale(2.2, .7, .9), new THREE.MeshStandardMaterial({ color: ['#8a9aa8', '#a88a6a', '#7a8a7a', '#b0b8c0'][i], roughness: .4, metalness: .3 }), -.5 + i * .33, 1.0, 0, i * .4, { uv: false }); }
       { const net = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2, 6, 6), new THREE.MeshStandardMaterial({ color: '#6a5a40', wireframe: true })); net.position.set(0, 1.9, s * .6); G.add(net); }
       barrelM(G, .9, 0, -s * .6, .28, .7); barrelM(G, -1, 0, -s * .5, .28, .7); break;
     case 'elec': { const coil = add(G, new THREE.TorusGeometry(.18, .06, 8, 20), M.brass, -.4, 1.08, 0, 0, { uv: false, rx: Math.PI / 2 }); coil.rotation.x = Math.PI / 2;
@@ -674,18 +672,18 @@ function merchantShip(S, M, fl) { const arm = new THREE.Group(); arm.rotation.y 
     const rd = add(p, new THREE.BoxGeometry(.9, 1.6, .12), M.hullDark, X(0) - .25, S.Y0 - .6, 0); }
   // 돛대: 감은 돛, 활대, 밧줄, 깃발, 등불
   const mu = .58, mx = X(mu), my = dk(mu), mh = 8.5 - (S.k % 2) * .8; mast(p, mx, my, 0, mh, { yard: S.B * 1.15 }); sol.push([mx, 0, .3]);
-  { const roll = add(p, new THREE.CylinderGeometry(.16, .16, S.B * 1.05, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: S.sc, roughness: 1 }), mx + .12, my + mh * .82 - .16, 0, 0, { uv: false });
+  { const roll = add(p, new THREE.CylinderGeometry(.16, .16, S.B * 1.05, 10).rotateX(Math.PI / 2), cloth(S.sc, false), mx + .12, my + mh * .82 - .16, 0, 0, { uv: false });
     const bs = X(.99); line(p, [bs, dk(.99) + .3, 0], [bs + 2.4, dk(.99) + 1.2, 0], .07, M.hullDark);   // 이물 기움돛대
     line(p, [mx, my + mh, 0], [bs + 2.4, dk(.99) + 1.2, 0], .015, M.rope); line(p, [mx, my + mh, 0], [X(.05), dk(.05) + 1.2, 0], .015, M.rope);
     for (const sg of [-1, 1]) for (const du of [-.04, .04]) line(p, [mx, my + mh * .8, 0], [X(mu + du), dk(mu + du) + .9, sg * wv(mu + du)], .012, M.rope);
-    const fg = new THREE.Mesh(new THREE.PlaneGeometry(.9, .5, 4, 2), new THREE.MeshStandardMaterial({ color: MERCH[S.m].col, side: THREE.DoubleSide, roughness: 1 })); fg.position.set(mx - .45, my + mh + .1, 0); p.add(fg); p.userData.flag = fg; }
+    const fg = new THREE.Mesh(new THREE.PlaneGeometry(.9, .5, 4, 2), cloth(MERCH[S.m].col)); fg.position.set(mx - .45, my + mh + .1, 0); p.add(fg); p.userData.flag = fg; }
   const lan = glow('#ffc070', 1.1, .9); lan.position.set(mx + .3, my + 3.2, 0); p.add(lan); const lan2 = glow('#ffb060', .9, .9); lan2.position.set(X(.25), dk(.25) + 2.3, 0); p.add(lan2);
   // 닻
   { const ax = X(.93), az = S.s * wv(.93) * 1.05; add(p, new THREE.BoxGeometry(.08, .9, .08), M.iron, ax, S.Y0 - .2, az, 0, { uv: false }); add(p, new THREE.TorusGeometry(.3, .05, 5, 10, Math.PI), M.iron, ax, S.Y0 - .65, az, 0, { uv: false, rx: Math.PI }); }
   // 좌판: 차양 아래 탁자, 물건, 간판
   const stU = (S.gx + 1.25) / S.L + .5, sx = X(stU), sy = dk(stU), sz = S.s * .75;
   add(p, new THREE.BoxGeometry(2.0, .08, .8), M.deck, sx, sy + .86, sz); for (const dx of [-.9, .9]) for (const dz of [-.32, .32]) add(p, new THREE.BoxGeometry(.08, .86, .08), M.hullDark, sx + dx, sy + .43, sz + dz, 0, { uv: false });
-  { const aw = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.4, 6, 2), new THREE.MeshStandardMaterial({ color: MERCH[S.m].col, roughness: 1, side: THREE.DoubleSide })); const ap = aw.geometry.attributes.position; for (let i = 0; i < ap.count; i++) ap.setZ(i, Math.sin((ap.getX(i) / 2.6 + .5) * Math.PI * 6) * .03); aw.geometry.computeVertexNormals();
+  { const aw = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.4, 6, 2), cloth(MERCH[S.m].col)); const ap = aw.geometry.attributes.position; for (let i = 0; i < ap.count; i++) ap.setZ(i, Math.sin((ap.getX(i) / 2.6 + .5) * Math.PI * 6) * .03); aw.geometry.computeVertexNormals();
     aw.rotation.x = -Math.PI / 2 + S.s * .35; aw.position.set(sx, sy + 2.25, sz + S.s * .1); sh(aw); p.add(aw); for (const dx of [-1.2, 1.2]) add(p, new THREE.BoxGeometry(.07, 2.3, .07), M.hullDark, sx + dx, sy + 1.15, sz + S.s * .55, 0, { uv: false }); }
   const fx = goods(p, S.m, M, sx, sy, sz, S.s); sol.push([sx - .6, sz, .45], [sx + .6, sz, .45]);
   { const gx = S.gx, gz = -S.s * (wv(gx / S.L + .5) - .15), gy = dk(gx / S.L + .5); add(p, new THREE.BoxGeometry(.1, 2.1, .1), M.hullDark, gx - .75, gy + 1.05, gz, 0, { uv: false });
@@ -714,7 +712,7 @@ SEA.market0 = (I, g) => {
     const pole = add(arm, new THREE.BoxGeometry(.1, 2.6, .1), M.hullDark, P.end - .4, P.h + 1.3, P.w - .15, 0, { uv: false }); const lg = glow('#ffc070', 1.2, .9); lg.position.set(P.end - .4, P.h + 2.5, P.w - .15); arm.add(lg); fxs.push(lg);
     const lg2 = glow('#ffb060', 1, .9); lg2.position.set(P.hub + 1, P.h + 2.3, -P.w + .15); arm.add(lg2); add(arm, new THREE.BoxGeometry(.1, 2.4, .1), M.hullDark, P.hub + 1, P.h + 1.2, -P.w + .15, 0, { uv: false }); fxs.push(lg2); }
   // 촌장 오두막
-  { const hut = new THREE.Group(); hut.position.set(-3.0, P.h, -3.1); fl.add(hut); add(hut, new THREE.BoxGeometry(2.6, 2.1, 2.0), M.hull, 0, 1.05, 0); const rf = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.3, 4), new THREE.MeshStandardMaterial({ color: '#7a5a3a', roughness: 1 })); rf.rotation.y = Math.PI / 4; rf.scale.set(1.15, 1, .85); rf.position.y = 2.75; sh(rf); hut.add(rf);
+  { const hut = new THREE.Group(); hut.position.set(-3.0, P.h, -3.1); fl.add(hut); add(hut, new THREE.BoxGeometry(2.6, 2.1, 2.0), M.hull, 0, 1.05, 0); const rf = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.3, 4), photoMat('thatch', { a: [.11, .085, .055], m: 1.2 })); rf.rotation.y = Math.PI / 4; rf.scale.set(1.15, 1, .85); rf.position.y = 2.75; sh(rf); hut.add(rf);
     const w = new THREE.Mesh(new THREE.PlaneGeometry(.6, .45), new THREE.MeshBasicMaterial({ color: '#ffc070' })); w.position.set(.6, 1.3, 1.01); hut.add(w); const d = new THREE.Mesh(new THREE.PlaneGeometry(.7, 1.4), M.hullDark); d.position.set(-.5, .7, 1.01); hut.add(d);
     solids.push({ x: -3.6, z: -3.1, r: 1.0 }, { x: -2.4, z: -3.1, r: 1.0 }); }
   // 요리사 솥
@@ -722,7 +720,7 @@ SEA.market0 = (I, g) => {
     const fire = glow('#ff7a30', 1.4, 1); fire.position.set(0, .45, 0); ck.add(fire); fxs.push(fire); steam = puffs(8, '#e8e4dc'); steam.position.set(0, 1.0, 0); ck.add(steam);
     add(ck, new THREE.BoxGeometry(1.4, .7, .6), M.hull, -1.4, .35, 0); barrelM(ck, -1.4, .7, .9, .25, .6); solids.push({ x: 2.6, z: 3.4, r: .85 }, { x: 1.2, z: 3.4, r: .5 }); }
   // 가운데 깃대
-  const fm = mast(fl, 0, P.h, 0, 9); solids.push({ x: 0, z: 0, r: .3 }); const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.4, .8, 4, 2), new THREE.MeshStandardMaterial({ color: '#e8e0c8', side: THREE.DoubleSide, roughness: 1 })); flag.position.set(.7, 8.4, 0); fm.add(flag);
+  const fm = mast(fl, 0, P.h, 0, 9); solids.push({ x: 0, z: 0, r: .3 }); const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.4, .8, 4, 2), cloth('#e8e0c8')); flag.position.set(.7, 8.4, 0); fm.add(flag);
   // 배 여덟 척
   for (const S of SHIPS) { const r = merchantShip(S, M, fl); ships.push(r); npcs.push(r.f); solids.push(...r.sol); }
   // 깃대 꼭대기에서 배 돛대로 줄등

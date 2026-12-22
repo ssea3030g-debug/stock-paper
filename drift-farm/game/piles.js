@@ -3,6 +3,8 @@
 // pieces; every walkable piece has a top surface, so walking uses pileTop() and the meshes come from buildPile(). Small stair
 // pieces rise 0.45 m at a time, so the climb to each lighthouse is a real walk.
 import * as THREE from 'three';
+import { weathered, photoMat } from './pbr.js';
+import { photo } from './look.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -174,29 +176,7 @@ export function makePile(i, S = 2) {
 }
 
 // ———————————————————————————— materials ————————————————————————————
-// one weathering shader for every pile: a clean colour, a stain colour that grows in streaks down the sides and toward the waterline,
-// a bloom (verdigris / moss / frost), pitting, moss on the flats, a salt crust at the tide line, and the island's pixel-dot look.
-const NOISE = `
-float h31(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }
-float fb(vec3 p){ float a = 0., w = .5; for (int i = 0; i < 4; i++) { a += w * vn(p); p = p * 2.03 + 17.1; w *= .5; } return a; }`;
-const v3 = a => `vec3(${a.map(x => x.toFixed(3)).join(',')})`;
-const KIND = {
-  iron:     { c0: [.17, .17, .18], c1: [.5, .24, .1], c2: [.27, .45, .38], m: [.8, .2], r: [.42, .95], cov: .42, bloom: .64 },
-  iron2:    { c0: [.2, .19, .19], c1: [.46, .2, .08], c2: [.27, .45, .38], m: [.8, .2], r: [.42, .95], cov: .36, bloom: .7, seed: 5 },
-  paint:    { c0: [.8, .8, .77], c1: [.46, .25, .12], c2: [.42, .41, .37], m: [.25, .2], r: [.5, .9], cov: .6, bloom: .58, streak: .7 },
-  concrete: { c0: [.56, .55, .51], c1: [.3, .3, .27], c2: [.24, .34, .14], m: [0, 0], r: [.95, 1], cov: .5, bloom: .5, streak: .6, moss: 1.4 },
-  copper:   { c0: [.66, .34, .17], c1: [.22, .13, .08], c2: [.3, .62, .52], m: [.9, .3], r: [.3, .7], cov: .58, bloom: .52 },
-  wood:     { c0: [.34, .2, .1], c1: [.16, .1, .05], c2: [.46, .43, .38], m: [0, 0], r: [.75, .95], cov: .5, bloom: .62, grain: 1 },
-  brass:    { c0: [.72, .55, .24], c1: [.3, .23, .1], c2: [.3, .55, .45], m: [.9, .4], r: [.28, .7], cov: .6, bloom: .6 },
-  hull:     { c0: [.72, .75, .78], c1: [.38, .4, .42], c2: [.9, .94, 1], m: [.7, .3], r: [.35, .8], cov: .62, bloom: .45, frost: 1 },
-  vine:     { c0: [.13, .25, .09], c1: [.24, .34, .12], c2: [.48, .47, .43], m: [0, 0], r: [.9, 1], cov: .5, bloom: .74, streak: .3, moss: .6 },
-  burnt:    { c0: [.74, .73, .69], c1: [.08, .075, .07], c2: [.3, .26, .2], m: [.25, .1], r: [.6, 1], cov: .52, bloom: .62, streak: .5 },
-  drum:     { c0: [.8, .6, .08], c1: [.33, .16, .06], c2: [.2, .18, .15], m: [.4, .2], r: [.5, .9], cov: .55, bloom: .76 },
-  red:      { c0: [.62, .12, .1], c1: [.3, .1, .07], c2: [.4, .38, .34], m: [.2, .1], r: [.55, .9], cov: .62, bloom: .7 },
-};
+// 구조물 재질은 pbr.js의 weathered(이름): 사진 질감 위에 녹물 줄, 꽃(녹청·서리), 이끼, 물때 띠, 물속 부착물.
 let GRAD = null;   // a soft round falloff, white in the middle, for soot, slicks and haze
 function grad() { if (GRAD) return GRAD; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
   g.addColorStop(0, '#fff'); g.addColorStop(.45, '#ddd'); g.addColorStop(.8, '#555'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return (GRAD = new THREE.CanvasTexture(c)); }
@@ -204,42 +184,18 @@ const MATS = {};
 export function pileMat(name) {
   if (MATS[name]) return MATS[name];
   let m;
-  if (name === 'glass') m = new THREE.MeshStandardMaterial({ color: '#9fc4c0', roughness: .15, metalness: .1, transparent: true, opacity: .45, side: THREE.DoubleSide });
-  else if (name === 'water') m = new THREE.MeshStandardMaterial({ color: '#3d5f62', roughness: .08, metalness: .3 });
-  else if (name === 'ceramic') m = new THREE.MeshStandardMaterial({ color: '#d8d0bc', roughness: .25 });
+  if (name === 'glass') m = new THREE.MeshPhysicalMaterial({ color: '#7f9e9a', roughness: .06, metalness: 0, transparent: true, opacity: .32, side: THREE.DoubleSide, clearcoat: 1, clearcoatRoughness: .05 });
+  else if (name === 'water') m = new THREE.MeshStandardMaterial({ color: '#16282a', roughness: .04, metalness: .1 });
+  else if (name === 'ceramic') m = photoMat('p_marble', { a: [.55, .52, .46], rough: .45, m: 6 });
   else if (name === 'void') m = new THREE.MeshStandardMaterial({ color: '#0a0908', roughness: 1 });
   else if (name === 'soot') m = new THREE.MeshStandardMaterial({ color: '#050505', roughness: 1, transparent: true, opacity: .85, alphaMap: grad(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  else if (name === 'toxic') m = new THREE.MeshStandardMaterial({ color: '#8cff3a', emissive: new THREE.Color('#46e81a'), emissiveIntensity: .9, roughness: .1, transparent: true, opacity: .85 });
-  else if (name === 'slick') m = new THREE.MeshStandardMaterial({ color: '#4f8a22', emissive: new THREE.Color('#2a7a10'), emissiveIntensity: .5, roughness: .03, metalness: .5, transparent: true, opacity: .85, alphaMap: grad(), depthWrite: false });
+  else if (name === 'toxic') m = new THREE.MeshStandardMaterial({ color: '#4f7a1c', emissive: new THREE.Color('#3ab814'), emissiveIntensity: .35, roughness: .08, transparent: true, opacity: .85 });
+  else if (name === 'slick') m = new THREE.MeshStandardMaterial({ color: '#1d2a0c', emissive: new THREE.Color('#2a7a10'), emissiveIntensity: .12, roughness: .02, metalness: .3, transparent: true, opacity: .85, alphaMap: grad(), depthWrite: false });
   else if (name === 'fume') m = new THREE.MeshStandardMaterial({ color: '#a6ff70', emissive: new THREE.Color('#5aff3a'), emissiveIntensity: .35, roughness: 1, transparent: true, opacity: .09, depthWrite: false });
   else if (name === 'stain') m = new THREE.MeshStandardMaterial({ color: '#3d4a14', roughness: .6, transparent: true, opacity: .8, alphaMap: grad(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
-  else if (name === 'axle') m = new THREE.MeshStandardMaterial({ color: '#3a3330', roughness: .5, metalness: .8 });
+  else if (name === 'axle') m = photoMat('p_sheet', { a: [.2, .19, .18], metal: .85, rough: .75, m: 4, ns: .5 });
   else if (name.startsWith('glow')) { const c = name.split(':')[1] || '#8fe6ff'; m = new THREE.MeshStandardMaterial({ color: c, emissive: new THREE.Color(c), emissiveIntensity: 1.2, roughness: .3 }); }
-  else { const K = KIND[name]; m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .7, metalness: .5 });
-    m.onBeforeCompile = sh => {
-      sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n { vec4 w0 = vec4(transformed, 1.); vec3 n0 = objectNormal;\n#ifdef USE_INSTANCING\n w0 = instanceMatrix * w0; n0 = mat3(instanceMatrix) * n0;\n#endif\n vWP = (modelMatrix * w0).xyz; vWN = normalize(mat3(modelMatrix) * n0); }');
-      sh.fragmentShader = 'varying vec3 vWP; varying vec3 vWN;\n' + NOISE + '\n' + sh.fragmentShader
-        .replace('#include <color_fragment>', `#include <color_fragment>
-  vec3 wn = normalize(vWN); const float DOT = 18.; vec3 P = (floor(vWP * DOT) + .5) / DOT; float sd = ${(K.seed || 0).toFixed(1)};
-  float side = 1. - smoothstep(.5, .9, abs(wn.y));
-  float streak = fb(vec3(P.x * 1.6 + P.z * .3, P.y * .18, P.z * 1.6 - P.x * .2));
-  float rs = smoothstep(${K.cov.toFixed(2)}, ${(K.cov + .2).toFixed(2)}, fb(P * .32 + sd) * .8 + streak * side * ${(K.streak || .45).toFixed(2)} + (1. - smoothstep(-.5, 2.5, vWP.y)) * .25);
-  vec3 c0 = ${v3(K.c0)} * (.88 + .24 * fb(P * 2.1));
-  ${K.grain ? 'c0 *= .8 + .4 * vn(vec3(P.x * 1.2 + P.z * 1.2, P.y * 9., P.z * .4 - P.x * .4) * 2.);   // grain' : ''}
-  vec3 c1 = ${v3(K.c1)} * (.8 + .35 * fb(P * 5.)) * (.85 + .3 * fb(P * 1.4 + 7.));
-  vec3 c = mix(c0, c1, rs);
-  ${K.frost ? `c = mix(c, ${v3(K.c2)}, smoothstep(.35, .8, wn.y) * smoothstep(.35, .6, fb(P * 1.3 + 2.)) * .85);   // frost on the backs`
-            : `c = mix(c, ${v3(K.c2)}, smoothstep(${K.bloom.toFixed(2)}, ${(K.bloom + .14).toFixed(2)}, fb(P * .45 + 11. + sd)) * .65);   // bloom`}
-  c *= 1. - step(.84, h31(floor(P * 6.))) * .2;                                                                       // pitting
-  c = mix(c, vec3(.16, .23, .1), smoothstep(.75, .95, wn.y) * smoothstep(.5, .72, fb(P * .7 + 3.)) * ${(.8 * (K.moss || 1)).toFixed(2)} * (1. - ${K.frost ? '1.' : '0.'}));
-  c = mix(c, vec3(.82, .8, .74), side * smoothstep(.2, .0, abs(vWP.y - .35 - .4 * fb(P * .6))) * .45);                 // salt crust at the tide line
-  c *= mix(.42, 1., smoothstep(-1.5, .6, vWP.y));                                                                     // wet and dark below the water
-  diffuseColor.rgb = c; float RS = rs;`)
-        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(${K.r[0].toFixed(2)}, ${K.r[1].toFixed(2)}, RS);`)
-        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n metalnessFactor = mix(${K.m[0].toFixed(2)}, ${K.m[1].toFixed(2)}, RS);`)
-        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n { vec3 q = sqrt(max(gl_FragColor.rgb, 0.)); q = floor(q * 14. + h31(P * 9.17)) / 14.; gl_FragColor.rgb = q * q; }');
-    };
-    m.customProgramCacheKey = () => 'pile-' + name; }
+  else m = weathered(name);   // 사진 질감 + 녹물·물때 (pbr.js)
   return (MATS[name] = m);
 }
 
@@ -422,18 +378,35 @@ function blobGeo(r, seed) { const R = rng(seed), ph = [R() * TAU, R() * TAU, R()
 // ———————————————————————————— overgrowth ————————————————————————————
 // leaf clumps as instanced, faceted lumps in a spread of greens: walls, roofs, hanging curtains, climbing roots, a few trees
 const GREENS = [[.1, .21, .07], [.14, .28, .08], [.2, .35, .1], [.27, .4, .12], [.17, .3, .11], [.33, .42, .14], [.12, .24, .1], [.3, .3, .12]];
+// 잎 덩어리: 사진 잎을 겹쳐 그린 카드(tex/p_leaves_d.webp)를 덩어리 둘레에 바깥을 보게 여러 장 꽂는다. 법선은 덩어리 중심에서 뻗게 해 부드럽게 그늘진다.
+let LEAFM = null;
+function leafMat() {
+  if (LEAFM) return LEAFM;
+  const m = new THREE.MeshStandardMaterial({ map: photo('p_leaves', 'd'), alphaTest: .45, side: THREE.DoubleSide, roughness: .62, metalness: 0 });
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= uLk[4].rgb;'); };   // 계절 잎 색 (look.js)
+  m.customProgramCacheKey = () => 'p-leafcard'; return (LEAFM = m);
+}
+function leafGeo(n, seed) {
+  const R = rng(seed), pos = [], nor = [], uv = [], idx = [], v = new THREE.Vector3(), t = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Quaternion();
+  for (let k = 0; k < n; k++) {
+    const y = 1 - 2 * (k + .5) / n, r = Math.sqrt(1 - y * y), th = k * 2.39996 + R() * .5, d = new THREE.Vector3(Math.cos(th) * r, y, Math.sin(th) * r);
+    const c = d.clone().multiplyScalar(.45 + R() * .2), s = .95 + R() * .45, nn = d.clone().add(new THREE.Vector3(R() - .5, R() - .5, R() - .5).multiplyScalar(.9)).normalize();
+    t.set(0, 1, 0); if (Math.abs(nn.y) > .9) t.set(1, 0, 0); t.cross(nn).normalize(); q.setFromAxisAngle(nn, R() * TAU); t.applyQuaternion(q); b.crossVectors(nn, t);
+    const i0 = pos.length / 3;
+    for (const [u, w] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { v.copy(c).addScaledVector(t, (u - .5) * s).addScaledVector(b, (w - .5) * s); pos.push(v.x, v.y, v.z); const sn = v.clone().normalize().lerp(nn, .25).normalize(); nor.push(sn.x, sn.y, sn.z); uv.push(u, w); }
+    idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
 export function leafCloud(detail = 1) {
-  const geo = new THREE.IcosahedronGeometry(1, detail), pa = geo.attributes.position, R0 = rng(3);
-  const seen = {}; for (let i = 0; i < pa.count; i++) { const key = [pa.getX(i), pa.getY(i), pa.getZ(i)].map(v => v.toFixed(3)).join(), k = seen[key] ?? (seen[key] = .78 + R0() * .4); pa.setXYZ(i, pa.getX(i) * k, pa.getY(i) * k, pa.getZ(i) * k); }
-  geo.computeVertexNormals();
+  const geo = leafGeo(detail ? 16 : 9, detail * 7 + 3);
   const items = [], R = rng(detail * 17 + 5);
   return { R,
     add(x, y, z, s, sy = .75, tint = 1) { items.push([x, y, z, s, sy, R() * TAU, tint]); },
     build(grp) { if (!items.length) return null;
-      const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .95, flatShading: true });
-      const me = new THREE.InstancedMesh(geo, m, items.length), o = new THREE.Object3D(), c = new THREE.Color();
-      items.forEach(([x, y, z, s, sy, ry, tint], i) => { o.position.set(x, y, z); o.rotation.set(R() * .5, ry, R() * .5); o.scale.set(s, s * sy, s * (.8 + R() * .4)); o.updateMatrix(); me.setMatrixAt(i, o.matrix);
-        const g = GREENS[Math.floor(R() * GREENS.length)], j = .8 + R() * .4; c.setRGB(g[0] * j * tint, g[1] * j * tint, g[2] * j * tint); me.setColorAt(i, c); });
+      const me = new THREE.InstancedMesh(geo, leafMat(), items.length), o = new THREE.Object3D(), c = new THREE.Color();
+      items.forEach(([x, y, z, s, sy, ry, tint], i) => { o.position.set(x, y, z); o.rotation.set(R() * .5, ry, R() * .5); o.scale.set(s, s * Math.max(sy, .6), s * (.8 + R() * .4)); o.updateMatrix(); me.setMatrixAt(i, o.matrix);
+        const j = (.7 + R() * .45) * Math.min(1.2, tint); c.setRGB(j * (.92 + R() * .16), j, j * (.8 + R() * .2)); me.setColorAt(i, c); });
       me.castShadow = me.receiveShadow = true; grp.add(me); return me; } };
 }
 function overgrow(P, grp) {
@@ -683,9 +656,9 @@ function dress(P, grp, solids) {
     edge(160, (x, y, z, d) => { const pts = []; for (let u = 0; u <= 1; u += .2) pts.push(new THREE.Vector3(x + Math.sin(u * 3) * .2, y - u * d * (.4 + R() * .6), z)); tube(pts, .05, rope); });
     out(plank, barrel, crate, rib, coil);
   } else if (k === 6) {   // 동면: everything frozen: frost on every top, icicles off every edge, a sea of ice floes and bergs with pods locked inside
-    const iceM = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .25, metalness: 0, flatShading: true });
+    const iceM = photoMat('snow', { a: [.5, .6, .68], rough: .35, flatShading: true, m: 3 });   // 바닷물이 언 얼음: 푸른 기, 매끈한 면
     const floe = inst(jitterGeo(new THREE.IcosahedronGeometry(1, 1), .35, 11), iceM, 4000), berg = inst(jitterGeo(new THREE.IcosahedronGeometry(1, 2), .3, 12), iceM, 120);
-    const frost = inst(jitterGeo(new THREE.IcosahedronGeometry(1, 0), .3, 13), iceM, 5000), icicle = inst(new THREE.ConeGeometry(.14, 1, 5).rotateX(Math.PI).translate(0, -.5, 0), new THREE.MeshStandardMaterial({ color: '#dff4ff', roughness: .1, transparent: true, opacity: .85 }), 4000);
+    const frost = inst(jitterGeo(new THREE.IcosahedronGeometry(1, 0), .3, 13), iceM, 5000), icicle = inst(new THREE.ConeGeometry(.14, 1, 5).rotateX(Math.PI).translate(0, -.5, 0), new THREE.MeshPhysicalMaterial({ color: '#b9d2dc', roughness: .05, transparent: true, opacity: .7, clearcoat: 1 }), 4000);
     const pod = inst(new THREE.CapsuleGeometry(1, 3, 6, 16).rotateZ(Math.PI / 2), 'hull', 60), win = inst(new THREE.BoxGeometry(1.2, .7, .15), 'glow:#8fe6ff', 60);
     const ICE = ['#f4fbff', '#e6f4fb', '#d6ecf7', '#c4e2f2', '#eef8ff'];
     sea(5200, (x, z, w) => { const s = .8 + R() * R() * 6 * (.4 + w); floe.add(x, .05, z, (R() - .5) * .1, R() * TAU, (R() - .5) * .1, s, .18 + R() * .15, s * (.6 + R() * .5), ICE[Math.floor(R() * 5)]); });
