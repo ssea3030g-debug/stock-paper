@@ -4,15 +4,17 @@ import * as THREE from 'three';
 // —— 모든 재질이 함께 보는 값 (같은 배열을 그대로 물려 쓰므로 여기만 바꾸면 된다) ——
 // 0: 시각, 젖음, 눈, 수면 높이 · 1: 해/달 방향, 세기 · 2: 해 쪽 안개색, 켜짐 · 3: 해 반대쪽 안개색, 안개 높이(m)
 // 4: 잎 색 곱, 가을 정도 · 5: 바람 xz, 세기, 번개 · 6: 등불 위치(월드), 세기 · 7: 예비
-export const LK = new Float32Array(32);
+// 8~23: 수평선 색 (방위 열여섯 칸, atan(z,x) = k·22.5°). 먼 것이 녹아드는 안개색: horizonC(방향)
+export const LK = new Float32Array(96);
 LK.set([0, 0, 0, 0, .4, .5, -.76, 1, 0, 0, 0, 0, 0, 0, 0, 60, 1, 1, 1, 0, 1, 0, .4, 0]);
 export const lk = {
   set: (i, a, b, c, d) => { const o = i * 4; if (a !== undefined) LK[o] = a; if (b !== undefined) LK[o + 1] = b; if (c !== undefined) LK[o + 2] = c; if (d !== undefined) LK[o + 3] = d; },
   col: (i, c) => { LK[i * 4] = c.r; LK[i * 4 + 1] = c.g; LK[i * 4 + 2] = c.b; },
-  get time() { return LK[0]; }, get wet() { return LK[1]; }, get snow() { return LK[2]; }, get autumn() { return LK[19]; }, get wind() { return LK[22]; },
+  get time() { return LK[0]; }, get amb() { return (LK[12] + LK[13] + LK[14]) * .4; }, get wet() { return LK[1]; }, get snow() { return LK[2]; }, get autumn() { return LK[19]; }, get wind() { return LK[22]; },
 };
 export const uLk = { value: LK };        // 직접 만든 ShaderMaterial에서는 uniforms: { uLk } 와 GLSL_LK를 쓴다
-export const GLSL_LK = 'uniform vec4 uLk[8];\n';
+const HORC = 'vec3 horizonC(vec3 d){ float a = atan(d.z, d.x) * 2.5464791 + 16., k = floor(a); int i = int(mod(k, 16.)), j = int(mod(k + 1., 16.)); return mix(uLk[8 + i].rgb, uLk[8 + j].rgb, smoothstep(0., 1., a - k)); }\n';
+export const GLSL_LK = 'uniform vec4 uLk[24];\n' + HORC;
 
 // —— three의 셰이더 조각을 한 번 고쳐 전체 재질에 적용한다 ——
 const SC = THREE.ShaderChunk;
@@ -25,21 +27,21 @@ if (!SC.__look) {
  uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogV;
  #ifndef LK_DECL
  #define LK_DECL
- uniform vec4 uLk[8];
+ uniform vec4 uLk[24];
  #endif
  #ifdef FOG_EXP2
   uniform float fogDensity;
  #else
   uniform float fogNear, fogFar;
  #endif
- // 바다 안개: 해 쪽은 밝고 따뜻하게, 높이 올라갈수록 옅게
- vec4 seaFog(vec3 v){ float d = length(v); vec3 w = (vec4(v, 0.) * viewMatrix).xyz / max(d, 1e-3);
+ // 바다 안개: 그 방위의 수평선 색으로 녹아든다. 높이 올라갈수록 옅게
+ ${HORC} vec4 seaFog(vec3 v){ float d = length(v); vec3 w = (vec4(v, 0.) * viewMatrix).xyz / max(d, 1e-3);
   #ifdef FOG_EXP2
    float y0 = max(cameraPosition.y, 0.), H = max(uLk[3].w, 1.), dy = w.y * d, thin = abs(dy) > .01 ? exp(-y0 / H) * (1. - exp(-dy / H)) * H / dy : exp(-y0 / H); float x = fogDensity * d * clamp(thin, 0., 1.5), f = 1. - exp(-x * x);
   #else
    float f = smoothstep(fogNear, fogFar, d);
   #endif
-  float s = pow(clamp(dot(w, uLk[1].xyz) * .5 + .5, 0., 1.), 5.); vec3 c = uLk[2].w > .5 ? mix(uLk[3].rgb, uLk[2].rgb, s) : fogColor; return vec4(c, f); }
+  vec3 c = uLk[2].w > .5 ? horizonC(w) : fogColor; return vec4(c, f); }
 #endif`;
   SC.fog_fragment = `#ifdef USE_FOG
  { vec4 fg = seaFog(vFogV); gl_FragColor.rgb = mix(gl_FragColor.rgb, fg.rgb, fg.a); }
@@ -47,7 +49,7 @@ if (!SC.__look) {
   // 젖음·눈·물가: 표준 재질만. 끄려면 material.defines.NO_WEATHER = 1
   SC.lights_physical_pars_fragment = `#ifndef LK_DECL
  #define LK_DECL
- uniform vec4 uLk[8];
+ uniform vec4 uLk[24];
  #endif
  #ifndef NO_WEATHER
  float lkh(vec2 p){ vec3 a = fract(vec3(p.xyx) * .1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }

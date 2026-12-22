@@ -22,9 +22,11 @@ export function particles(n, fn, o = {}) {
   const g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), a = new Float32Array(n), sz = new Float32Array(n), col = new Float32Array(n * 3);
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('a', new THREE.BufferAttribute(a, 1)); g.setAttribute('sz', new THREE.BufferAttribute(sz, 1)); g.setAttribute('col', new THREE.BufferAttribute(col, 3));
   const m = new THREE.ShaderMaterial({
-    uniforms: { scale: { value: o.scale ?? 1 }, soft: { value: o.soft ?? 0 } }, transparent: true, depthWrite: false, blending: o.blend ?? THREE.AdditiveBlending,
-    vertexShader: `attribute float a, sz; attribute vec3 col; varying float vA; varying vec3 vC; uniform float scale; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); gl_Position = projectionMatrix * mv; gl_PointSize = sz * scale * 400. / -mv.z; vA = a; vC = col; }`,
-    fragmentShader: `varying float vA; varying vec3 vC; uniform float soft; void main(){ vec2 d = gl_PointCoord - .5; float r = length(d) * 2.; float m = soft > 1.5 ? smoothstep(1., .55, r) : soft > .5 ? pow(max(0., 1. - r), 1.6) : smoothstep(1., .35, r); if (m <= 0.) discard; gl_FragColor = vec4(vC * (soft > 1.5 ? 1. : vA * m), m * vA); }`,
+    uniforms: { scale: { value: o.scale ?? 1 }, soft: { value: o.soft ?? 0 }, pm: { value: o.blend === THREE.NormalBlending ? 0 : 1 } }, transparent: true, depthWrite: false, blending: o.blend ?? THREE.AdditiveBlending,
+    vertexShader: `attribute float a, sz; attribute vec3 col; varying float vA, vS; varying vec3 vC; uniform float scale; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); gl_Position = projectionMatrix * mv; gl_PointSize = sz * scale * 400. / -mv.z; vA = a; vC = col; vS = float(gl_VertexID) * 3.7; }`,
+    fragmentShader: `varying float vA, vS; float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+       varying vec3 vC; uniform float soft, pm; void main(){ vec2 d = gl_PointCoord - .5; float r = length(d) * 2.; float m = soft > 1.5 ? smoothstep(1., .55, r) : soft > .5 ? pow(max(0., 1. - r), 1.6) : smoothstep(1., .35, r); if (pm < .5 && soft > .5 && soft < 1.5) { vec2 q = gl_PointCoord * 3. + vS; float w = n(q) * .55 + n(q * 2.3) * .3 + n(q * 5.1) * .15; m = smoothstep(.15, .75, m * 1.5 * (.35 + w)); }   // 물안개·연기: 뭉게뭉게 찢긴 가장자리
+      if (m <= 0.) discard; gl_FragColor = vec4(vC * mix(1., vA * m, pm), m * vA); }`,
   });
   const p = new THREE.Points(g, m); p.frustumCulled = false;
   const tmp = { x: 0, y: 0, z: 0, a: 0, s: 1, r: 1, g: 1, b: 1 };

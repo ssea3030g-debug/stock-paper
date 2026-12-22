@@ -479,7 +479,7 @@ function goStart() {
   if (new URLSearchParams(location.search).has('skipintro') || window.__cont) { $('start').classList.add('gone'); return beginGame(); }
   // 도입부를 준비하는 동안(폰에서 몇 초) 첫 화면에 '출항 준비 중'을 띄워 둔다 · 준비가 실패하면 도입부 없이 바로 시작
   $('start').classList.add('prep'); { const ld = document.querySelector('#start .ld'); if (ld) ld.textContent = '출항 준비 중…'; }
-  if (!INTRO) { INTRO = createIntro({ renderer, camera, mainScene: scene, getMuted: () => muted, onEnd: beginGame }); window.__INTRO = INTRO; }
+  if (!INTRO) { INTRO = createIntro({ renderer, camera, mainScene: scene, sea: SEA, getMuted: () => muted, onEnd: beginGame }); window.__INTRO = INTRO; }
   INTRO.start().then(() => { $('start').classList.add('gone'); resize(); })
     .catch(e => { console.error('intro failed', e); try { INTRO.skip(); } catch (e2) {} INTRO = null; $('start').classList.add('gone'); if (!started) beginGame(); resize(); });
 }
