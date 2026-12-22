@@ -85,21 +85,21 @@ function keepClone(m) { const c0 = m.clone; m.clone = function () { const c = c0
 
 // 녹·칠·콘크리트 … 이름 표. a = 깨끗한 면의 색, sa = 얼룩의 색 (선형). bc = 꽃 색
 export const KIND = {
-  iron:     { base: 'p_iron', a: [.055, .036, .026], stain: 'rust_heavy', sa: [.095, .038, .015], sm: 3.2, metal: [.5, .1], rough: [.75, 1], cov: .5, bc: [.07, .12, .1], bloom: .68 },
-  iron2:    { base: 'p_iron2', a: [.09, .082, .076], stain: 'p_iron', sa: [.07, .032, .016], sm: 3.2, metal: [.45, .1], rough: [.8, 1], cov: .36, bc: [.07, .12, .1], bloom: .72, seed: 5 },
+  iron:     { base: 'p_iron', a: [.055, .036, .026], stain: 'rust_heavy', sa: [.095, .038, .015], sm: 3.2, metal: [.12, .04], rough: [1.15, 1.05], cov: .5, bc: [.07, .12, .1], bloom: .68 },
+  iron2:    { base: 'p_iron2', a: [.09, .082, .076], stain: 'p_iron', sa: [.07, .032, .016], sm: 3.2, metal: [.25, .05], rough: [1.1, 1.05], cov: .36, bc: [.07, .12, .1], bloom: .72, seed: 5 },
   paint:    { base: 'rust', a: [.5, .5, .47], stain: 'rust_heavy', sa: [.17, .07, .03], metal: [.05, .1], rough: [1, 1], cov: .58, streak: .7, bc: [.2, .2, .18], bloom: .6 },
   concrete: { base: 'concrete', a: [.28, .27, .24], stain: 'concrete', sa: [.07, .07, .06], rough: [1, 1], cov: .5, streak: .6, moss: 1.2, bc: [.06, .09, .035], bloom: .55 },
   copper:   { base: 'rust_heavy', a: [.42, .17, .07], stain: 'rust_heavy', sa: [.07, .035, .02], metal: [.75, .2], rough: [.6, 1], cov: .56, bc: [.09, .3, .22], bloom: .5 },
   wood:     { base: 'planks', a: [.12, .075, .045], stain: 'planks_dark', sa: [.045, .04, .035], rough: [1, 1], cov: .5, bc: [.2, .19, .17], bloom: .6, grain: 'y' },
   brass:    { base: 'p_sheet', m: 3, ns: .5, a: [.5, .37, .13], stain: 'rust_heavy', sa: [.1, .06, .03], metal: [.85, .2], rough: [.45, 1], cov: .6, bc: [.09, .28, .2], bloom: .58 },
-  hull:     { base: 'metal_blue', m: 3, ns: .5, a: [.3, .32, .35], stain: 'p_sheet', sa: [.11, .115, .12], sm: 4, metal: [.55, .2], rough: [.6, 1], cov: .62, frost: 1, bc: [.52, .58, .64] },
+  hull:     { base: 'p_corr', m: 7, ns: .6, a: [.3, .31, .33], stain: 'p_sheet', sa: [.11, .115, .12], sm: 4, metal: [.45, .2], rough: [.7, 1], cov: .62, frost: 1, bc: [.52, .58, .64] },
   vine:     { base: 'forest', a: [.035, .065, .02], stain: 'rock_mossy', sa: [.06, .075, .03], rough: [1, 1], cov: .5, streak: .3, moss: .5, bc: [.12, .12, .1], bloom: .74 },
   burnt:    { base: 'rust', a: [.45, .45, .42], stain: 'p_burnt', sa: [.012, .011, .01], metal: [.1, 0], rough: [1, 1], cov: .52, streak: .5, bc: [.08, .06, .04], bloom: .62 },
   drum:     { base: 'p_drum', a: [.42, .26, .012], stain: 'p_iron', sa: [.12, .05, .02], metal: [.15, .08], rough: [1, 1], cov: .55, bloom: .76 },
   red:      { base: 'rust_paint', a: [.3, .035, .022], stain: 'rust_heavy', sa: [.1, .035, .012], metal: [.05, .05], rough: [1, 1], cov: .62, bc: [.2, .18, .16], bloom: .7 },
   stone:    { base: 'p_marble', a: [.45, .42, .37], stain: 'rock_wet', sa: [.1, .09, .07], rough: [1, 1], cov: .55, streak: .5, moss: .6, bc: [.06, .08, .04], bloom: .6 },
   sandstone:{ base: 'stone_block', a: [.34, .27, .18], stain: 'stone_block', sa: [.09, .075, .055], rough: [1, 1], cov: .55, streak: .5, moss: .7, bc: [.05, .07, .03], bloom: .62, m: 3 },
-  steel:    { base: 'p_sheet', a: [.12, .13, .14], stain: 'p_iron', sa: [.12, .05, .02], metal: [.4, .1], rough: [.8, 1], cov: .45 },
+  steel:    { base: 'p_sheet', a: [.12, .13, .14], stain: 'p_iron', sa: [.12, .05, .02], metal: [.4, .1], rough: [1, 1.05], cov: .45 },
   steelW:   { base: 'p_sheet', a: [.42, .42, .4], stain: 'p_iron', sa: [.14, .06, .025], metal: [.2, .1], rough: [.9, 1], cov: .52, streak: .6 },
   hullWood: { base: 'planks_grey', a: [.07, .062, .052], stain: 'planks_dark', sa: [.03, .027, .023], rough: [1, 1], cov: .5, grain: 'x' },
 };
