@@ -1,0 +1,21 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script></head><body>
+<script type="module">
+// 생물 확인용: ?what=fish,hen,henw,cat,whale,jelly  &cam=..
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import * as C from '../critters.js';
+const Q = new URLSearchParams(location.search), W = +(Q.get('w') || 1400), H = +(Q.get('h') || 800);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.toneMapping = THREE.AgXToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; document.body.appendChild(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(Q.get('bg') || '#8aa4c0'); const pm = new THREE.PMREMGenerator(r); sc.environment = pm.fromScene(new RoomEnvironment(), .04).texture; sc.environmentIntensity = .6;
+const sun = new THREE.DirectionalLight('#fff1dc', 3.2); sun.position.set(3, 6, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 }); sun.shadow.bias = -.0003; sc.add(sun);
+const gnd = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: '#7a6a52', roughness: .95 })); gnd.rotation.x = -Math.PI / 2; gnd.receiveShadow = true; sc.add(gnd);
+const items = (Q.get('what') || 'fish,hen,henw,cat').split(','), gap = +(Q.get('gap') || .45), objs = [];
+items.forEach((w, i) => { const x = (i - (items.length - 1) / 2) * gap; let o;
+  if (w === 'fish') { o = C.fishMesh(.45); o.position.set(x, .12, 0); } if (w === 'dry') { o = C.fishMesh(.45); o.userData.setDry(true); o.position.set(x, .12, 0); }
+  if (w === 'hen' || w === 'henw') { o = C.henModel(w === 'henw'); o.position.set(x, .14, 0); } if (w === 'cat') { o = C.catModel(); o.position.set(x, 0, 0); }
+  if (w === 'whale') { o = C.whaleMesh(+(Q.get('L') || 11)); o.position.set(x, 2, 0); o.rotation.y = 1.2; } if (w === 'jelly') { o = C.jellyMesh(.6); o.position.set(x, 1.6, 0); }
+  o.rotation.y += +(Q.get('ry') || .5); sc.add(o); objs.push(o); });
+const cam = new THREE.PerspectiveCamera(+(Q.get('fov') || 30), W / H, .01, 300); const c = (Q.get('cam') || '0,.5,2,0,.12,0').split(',').map(Number); cam.position.set(c[0], c[1], c[2]); cam.lookAt(c[3], c[4], c[5]);
+window.shot = () => { r.render(sc, cam); return r.domElement.toDataURL('image/jpeg', .9); }; window.ready = true;
+</script></body></html>

@@ -1,7 +1,8 @@
 # out/hero.npz + MakeHuman 질감 → site/hero.txt, site/hero.json, site/tex/h_*.webp    python hero/pack.py hero.npz assets폴더
 import sys, json, base64, numpy as np
 from PIL import Image
-D = np.load(sys.argv[1]); J = json.load(open(sys.argv[1].replace('.npz', '.json'))); A = sys.argv[2].rstrip('/') + '/'; T = 'site/tex/h_'
+D = np.load(sys.argv[1]); J = json.load(open(sys.argv[1].replace('.npz', '.json'))); A = sys.argv[2].rstrip('/') + '/'
+OD = sys.argv[3].rstrip('/') + '/' if len(sys.argv) > 3 else 'site/'; T = OD + ('tex/hero_' if len(sys.argv) > 3 else 'tex/h_')   # 게임용: python hero/pack.py hero.npz assets ../game
 conv = lambda p: [p[0], p[2], -p[1]]; blob = bytearray(); parts = {}
 def put(a):
     while len(blob) % 4: blob.append(0)
@@ -10,7 +11,8 @@ for k in sorted({n.split('_')[0] for n in D.files}):
     p = D[k + '_pos'][:, [0, 2, 1]] * [1, 1, -1]; n = D[k + '_nor'][:, [0, 2, 1]] * [1, 1, -1]; uv = D[k + '_uv'].copy(); uv[:, 1] = 1 - uv[:, 1]
     q = np.zeros((len(p), 4), np.int8); q[:, :3] = np.round(n * 127); q[:, 3] = np.clip(D[k + '_ao'] * 127, 0, 127); w = np.round(D[k + '_sw'] * 255).astype(int); w[:, 0] += 255 - w.sum(1)
     parts[k] = dict(pos=put(p.astype(np.float32)), nor=put(q), uv=put(uv.astype(np.float32)), si=put(D[k + '_si']), sw=put(w.astype(np.uint8)), idx=put(D[k + '_idx'].astype(np.uint16)))
-json.dump({'parts': parts, 'bones': [[n, p, *map(lambda v: round(v, 5), conv(h))] for n, p, *h in J['bones']], 'tips': {k: conv(v) for k, v in J['tips'].items()}}, open('site/hero.json', 'w')); open('site/hero.txt', 'w').write(base64.b64encode(blob).decode()); print(len(blob) / 1e6, 'MB')
+    if k + '_zone' in D.files and D[k + '_zone'].any(): parts[k]['zone'] = put(D[k + '_zone'])   # 옷 구역(긴팔·긴바지 바꾸기)
+json.dump({'parts': parts, 'bones': [[n, p, *map(lambda v: round(v, 5), conv(h))] for n, p, *h in J['bones']], 'tips': {k: conv(v) for k, v in J['tips'].items()}}, open(OD + 'hero.json', 'w')); open(OD + 'hero.txt', 'w').write(base64.b64encode(blob).decode()); print(len(blob) / 1e6, 'MB')
 lin = lambda a: (np.asarray(a, np.float32) / 255) ** 2.2; enc = lambda a: Image.fromarray((np.clip(a, 0, 1) ** (1 / 2.2) * 255 + .5).astype(np.uint8)); sv = lambda im, n, q=88: im.save(T + n + '.webp', quality=q, method=6)
 op = lambda f, s: Image.open(A + f).convert('RGB').resize((s, s), Image.LANCZOS)
 # 옷: 셔츠는 낡은 아마빛, 바지는 남색으로 물들인다

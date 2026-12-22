@@ -73,7 +73,9 @@ sproutP.line(5, 11, 5, 5, GR(.3, 0, 0)); sproutP.ellipse(3, 5, 2.6, 1.6, (x, y, 
 const sproutT = texOf(sproutP.done());
 const lampL = new THREE.PointLight('#ffa850', 6, 10, 1.8); scene.add(lampL);
 const fill = new THREE.PointLight('#b8a8ff', 1.6, 7, 2); scene.add(fill);
-const hero = makeCastaway(); scene.add(hero.root);
+const hero = makeCastaway(); scene.add(hero.root); window.__hero = hero;
+// 노를 저을 때 손이 쥘 노 손잡이(월드 자리)와 노가 뻗은 쪽(날 방향)
+hero.grips = (sd, p, dir) => { const w = ship.rowOars.find(o => o.userData.sd === sd); if (!w || !w.visible) return false; const g = w.children[0]; g.updateWorldMatrix(true, false); g.localToWorld(p.set(-.95, 0, 0)); g.localToWorld(dir.set(.2, 0, 0)).sub(p).normalize(); return true; };
 // —— Sail cloth and pennant (the masts themselves are fittings: ship.js) ——
 const sailP = new PX(36, 40), SC = ramp(['#8a7c68', '#b8a88c', '#dccdb0', '#f2e6cc'], .3), SR = ramp(['#5c1418', '#8e2226', '#b4342e'], .3);
 sailP.fill((x, y) => { const stripe = y > 15 && y < 22, patch = x > 4 && x < 13 && y > 26 && y < 35, v = .6 + (h2(x >> 2, y >> 2, 6) - .5) * .25 - (x % 9 === 0 ? .15 : 0);
@@ -762,7 +764,7 @@ function frame(now) {
   { const rigYaw = Math.max(-.5, Math.min(.5, Math.atan2(Math.sin(wa - S.hd), Math.cos(wa - S.hd)) * .3 + S.turn * .6)); ship.updateRigs(t, mode, sp, rigYaw, wa - S.hd); }
   oar.visible = mode > .3 && !ship.helm; oar.rotation.y = Math.max(-.5, Math.min(.5, S.turn * 1.4)) + Math.sin(t * 1.3) * .04;
   if (ship.helm) ship.helm.tiller.rotation.y = Math.max(-.6, Math.min(.6, -S.turn * 1.6)) + Math.sin(t * 1.1) * .03;
-  if (VIEW.fp && !(SV && SV.ph !== 'up')) { const hp = hero.root.position, ey = hp.y + 1.42 - .6 * hero.sit, cp = Math.cos(VIEW.pitch);
+  if (VIEW.fp && !(SV && SV.ph !== 'up')) { const hp = hero.root.position, ey = hp.y + 1.62 - .8 * hero.sit, cp = Math.cos(VIEW.pitch);
     camera.position.set(hp.x, ey, hp.z); camera.lookAt(hp.x - Math.sin(YAW.a) * cp, ey + Math.sin(VIEW.pitch), hp.z - Math.cos(YAW.a) * cp);
     const fv = Math.max(22, Math.min(95, 70 / VIEW.zoom)); if (Math.abs(camera.fov - fv) > .05) { camera.fov = fv; camera.updateProjectionMatrix(); } }
   // 꾸미기: 고물 쪽 높은 곳에서 갑판을 내려다본다(이물이 화면 위). 아래 패널에 가리지 않게 화면을 위로 민다
@@ -791,7 +793,7 @@ function frame(now) {
   const om = ss01(mode), seat = ship.seat(), stand = ship.stand() || seat; _v.set(seat.x + (stand.x - seat.x) * om, .04, seat.z + (stand.z - seat.z) * om).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.hd);   // 표류: 가운데 빈자리에 앉기 · 항해: 돛대 옆에 서기
   for (const w of rowOars) { w.position.z = w.userData.post.position.z = seat.z + .3; }
   if (onFoot && F.swim && F.walk > .3 && Math.floor(t * 6) !== Math.floor((t - dt) * 6)) { const i = wake.i++ % 80; wake.x[i] = F.x; wake.z[i] = F.z; wake.b[i] = t; }
-  if (onFoot) { const onR = onRaftAt(F.x, F.z); F.y = SV && SV.top ? SV.y : onR ? raft.position.y + .08 + ship.deckY() : F.swim ? -.78 + Math.sin(t * 2.2) * .05 + SEA.heightAt(F.x, F.z, t) : Math.max(groundAt(F.x, F.z).h, -.62); /* swimming: only head and shoulders above water */ hero.root.position.set(F.x, F.y + (F.walk > .3 ? Math.abs(Math.sin(t * 9)) * .04 : 0), F.z); }
+  if (onFoot) { const onR = onRaftAt(F.x, F.z); F.y = SV && SV.top ? SV.y : onR ? raft.position.y + .08 + ship.deckY() : F.swim ? -.78 + Math.sin(t * 2.2) * .05 + SEA.heightAt(F.x, F.z, t) : Math.max(groundAt(F.x, F.z).h, -.62); /* swimming: only head and shoulders above water */ hero.root.position.set(F.x, F.y, F.z); }
   else { const lz = _v.x * swF + _v.z * swC, lx = _v.x * swC - _v.z * swF; hero.root.position.set(S.x + _v.x, -.06 + bob + .04 + ship.deckY() - lz * Math.tan(S.wp) + lx * Math.tan(S.wr), S.z + _v.z); F.x = hero.root.position.x; F.z = hero.root.position.z; }
   const nt = clock - N.t0;
   let f = onFoot && F.walk > .3 ? (Math.floor(t * 9) % 2 ? 'idle1' : 'idle0') : sp > 1 ? (Math.floor(t * 4) % 2 ? 'idle1' : 'idle0') : (Math.floor(t * 1.6) % 2 ? 'idle1' : 'idle0');

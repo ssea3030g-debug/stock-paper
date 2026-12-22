@@ -21,19 +21,26 @@ E, WR = {s: head('lowerarm_' + s) for s in 'lr'}, {s: head('hand_' + s) for s in
 fore = lambda p: (p - E['l' if p.x > 0 else 'r']).dot((WR['l' if p.x > 0 else 'r'] - E['l' if p.x > 0 else 'r'])) / (WR['l'] - E['l']).length_squared
 CUT, KN = .20, .545
 # 몸: 옷에 가리는 살은 지우되, 새로 드러나는 팔뚝과 종아리는 남긴다
-o = P['body']; bm = bmesh.new(); bm.from_mesh(o.data); dl = bm.verts.layers.deform.active; a, b = gi(o, 'Delete.male_casualsuit01'), gi(o, 'Delete.shoes01'); kill = []
+o = P['body']; bm = bmesh.new(); bm.from_mesh(o.data); dl = bm.verts.layers.deform.active; a, b = gi(o, 'Delete.male_casualsuit01'), gi(o, 'Delete.shoes01'); kill = []; hid = {}
 for v in bm.verts:
     d = v[dl]; arm = abs(v.co.x) > .30
     if a in d and not (arm and fore(v.co) > CUT - .16) and not (not arm and v.co.z < KN + .06): kill.append(v)
     elif b in d and v.co.z < .070: kill.append(v)
+    elif a in d: hid[v] = 1 if arm else 2          # 긴팔·긴바지를 입으면 가려지는 살(팔뚝 1, 종아리 2)
+zl = bm.faces.layers.int.new('zone')
+for f in bm.faces:
+    z = {hid.get(v, 0) for v in f.verts}
+    if len(z) == 1: f[zl] = z.pop()
 bmesh.ops.delete(bm, geom=kill, context='VERTS'); bm.to_mesh(o.data); bm.free()
-# 옷: 소매와 바짓단을 자르고 접어 올린 단을 붙인다
-o = P['cloth']; bm = bmesh.new(); bm.from_mesh(o.data); uvl = bm.loops.layers.uv.active; dl = bm.verts.layers.deform.active
-def cut(sel, co, no):
+# 옷: 소매와 바짓단 자리를 가르고(지우지 않고 구역만 나눔) 접어 올린 단을 붙인다. 구역: 3 아래 소매, 4 아래 바지, 5 걷은 소매 단, 6 접은 바짓단
+o = P['cloth']; bm = bmesh.new(); bm.from_mesh(o.data); uvl = bm.loops.layers.uv.active; dl = bm.verts.layers.deform.active; zl = bm.faces.layers.int.new('zone')
+def cut(sel, co, no, zone):
     vs = [v for v in bm.verts if sel(v.co)]; vset = set(vs); fs = [f for f in bm.faces if all(v in vset for v in f.verts)]; es = {e for f in fs for e in f.edges}
-    bmesh.ops.bisect_plane(bm, geom=[*vs, *es, *fs], plane_co=co, plane_no=no, clear_outer=True, dist=1e-5)
-    return [v for v in bm.verts if abs((v.co - co).dot(no)) < 2e-4 and sel(v.co) and v.is_boundary]
-def cuff(ring, axis, wide, out, uv0, ur):
+    bmesh.ops.bisect_plane(bm, geom=[*vs, *es, *fs], plane_co=co, plane_no=no, dist=1e-5)
+    for f in bm.faces:
+        if f[zl] == 0 and all(sel(v.co) for v in f.verts) and (f.calc_center_median() - co).dot(no) > 0: f[zl] = zone
+    return [v for v in bm.verts if abs((v.co - co).dot(no)) < 2e-4 and sel(v.co)]
+def cuff(ring, axis, wide, out, uv0, ur, zone):
     c = sum((v.co for v in ring), Vector()) / len(ring); ax = axis.normalized(); u = ax.orthogonal().normalized(); w = ax.cross(u); ring = sorted(ring, key=lambda v: math.atan2((v.co - c).dot(w), (v.co - c).dot(u))); n = len(ring)
     prof = [(-.004, .004), (.001, -.004), (out, -.003), (out * 1.15, wide * .35), (out, wide * .9), (out * .6, wide), (.0005, wide * .93)]; rows = []
     for r_, s_ in prof:
@@ -45,18 +52,23 @@ def cuff(ring, axis, wide, out, uv0, ur):
         rows.append(row)
     for j in range(len(rows) - 1):
         for i in range(n):
-            k = (i + 1) % n; f = bm.faces.new((rows[j][i], rows[j][k], rows[j + 1][k], rows[j + 1][i])); f.smooth = True
+            k = (i + 1) % n; f = bm.faces.new((rows[j][i], rows[j][k], rows[j + 1][k], rows[j + 1][i])); f.smooth = True; f[zl] = zone
             for l, (p, q) in zip(f.loops, ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))): l[uvl].uv = (uv0[0] + ur[0] * p / n, uv0[1] + ur[1] * q / 6)
 for s in 'lr':
-    sg = 1 if s == 'l' else -1; ax = WR[s] - E[s]; co = E[s] + ax * CUT; ring = cut(lambda p: p.x * sg > .30, co, ax.normalized()); print('sleeve', s, len(ring)); cuff(ring, -ax, .042, .008, (.05, .60), (.12, .02))
-    ring = cut(lambda p: p.x * sg > .005 and p.z < .75 and abs(p.x) < .32, Vector((sg * .14, 0, KN)), Vector((0, 0, -1))); print('hem', s, len(ring)); cuff(ring, Vector((0, 0, 1)), .036, .007, (.44, .20), (.12, .03))
+    sg = 1 if s == 'l' else -1; ax = WR[s] - E[s]; co = E[s] + ax * CUT; ring = cut(lambda p: p.x * sg > .30, co, ax.normalized(), 3); print('sleeve', s, len(ring)); cuff(ring, -ax, .042, .008, (.05, .60), (.12, .02), 5)
+    ring = cut(lambda p: p.x * sg > .005 and p.z < .75 and abs(p.x) < .32, Vector((sg * .14, 0, KN)), Vector((0, 0, -1)), 4); print('hem', s, len(ring)); cuff(ring, Vector((0, 0, 1)), .036, .007, (.44, .20), (.12, .03), 6)
 bm.normal_update(); bm.to_mesh(o.data); bm.free()
 # 신발: 양말은 뺀다
 o = P['shoes']; bm = bmesh.new(); bm.from_mesh(o.data); uvl = bm.loops.layers.uv.active
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(l[uvl].uv.x > .832 and l[uvl].uv.y > .73 for l in f.loops)], context='FACES'); bm.to_mesh(o.data); bm.free()
 # 머리카락: 모자 속은 지운다
 HC, HZ = Vector((-.002, -.052, 0)), 1.622; hatz = lambda p: HZ + (p.y - HC.y) * -.16                 # 모자 테는 앞이 살짝 들린다
-o = P['hair']; bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > hatz(v.co) + .016], context='VERTS'); bm.to_mesh(o.data); bm.free()
+o = P['hair']; bm = bmesh.new(); bm.from_mesh(o.data)
+for v in bm.verts:                                              # 모자 속까지 머리카락이 차도록 남기되, 모자 통 안쪽으로 오므린다(챙 밑으로 맨살 틈이 보이지 않게)
+    if v.co.z > hatz(v.co) - .01:
+        dx, dy = (v.co.x - HC.x) / .086, (v.co.y - HC.y) / .104; d = math.sqrt(dx * dx + dy * dy)
+        if d > 1: v.co.x = HC.x + (v.co.x - HC.x) / d; v.co.y = HC.y + (v.co.y - HC.y) / d
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z > hatz(v.co) + .075], context='VERTS'); bm.to_mesh(o.data); bm.free()
 def newobj(name, V, F, UV, wt):
     me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in V], [], F); n = bpy.data.objects.new('P_' + name, me); bpy.context.collection.objects.link(n); l = me.uv_layers.new(); 
     for p in me.polygons:
@@ -115,7 +127,7 @@ newobj('scarf', V, F, UV, {'neck_01': lambda v: .55 if v.z > 1.375 else .25, 'sp
 # ---------- 구석 그늘(AO) ----------
 AV, AF = [], []
 for k in ('body', 'cloth', 'shoes', 'hat', 'scarf', 'hair'):
-    me = P[k].data; s = len(AV); AV += [v.co.copy() for v in me.vertices]; AF += [tuple(s + i for i in p.vertices) for p in me.polygons]
+    me = P[k].data; s = len(AV); AV += [v.co.copy() for v in me.vertices]; za = me.attributes.get('zone'); AF += [tuple(s + i for i in p.vertices) for p in me.polygons if not (za and za.data[p.index].value in (3, 4))]   # 그늘은 반팔·반바지 차림 기준
 tree = BVHTree.FromPolygons(AV, AF); rng = np.random.default_rng(1); n = 40; z = (np.arange(n) + .5) / n; ph = np.arange(n) * 2.399963; dirs = np.stack([np.sqrt(z) * np.cos(ph), np.sqrt(z) * np.sin(ph), np.sqrt(1 - z)], 1)
 def ao(p, nn):
     t = nn.orthogonal().normalized(); b = nn.cross(t); h = 0; q = p + nn * .003
@@ -125,11 +137,12 @@ def ao(p, nn):
     return 1 - h / n
 names = [b.name for b in rig.data.bones]; D = {}; tot = 0
 for k, o in P.items():
-    me = o.data; me.calc_loop_triangles(); uv = me.uv_layers[0].data; key = {}; pos, nor, tx, ix, vi = [], [], [], [], []
+    me = o.data; me.calc_loop_triangles(); uv = me.uv_layers[0].data; key = {}; pos, nor, tx, ix, vi, zn = [], [], [], [], [], []; za = me.attributes.get('zone')
     for t in me.loop_triangles:
+        zf = za.data[t.polygon_index].value if za else 0
         for l, v in zip(t.loops, t.vertices):
-            q = (v, round(uv[l].uv.x, 5), round(uv[l].uv.y, 5))
-            if q not in key: key[q] = len(pos); pos.append(me.vertices[v].co[:]); nor.append(me.vertices[v].normal[:]); tx.append(uv[l].uv[:]); vi.append(v)
+            q = (v, round(uv[l].uv.x, 5), round(uv[l].uv.y, 5), zf)
+            if q not in key: key[q] = len(pos); pos.append(me.vertices[v].co[:]); nor.append(me.vertices[v].normal[:]); tx.append(uv[l].uv[:]); vi.append(v); zn.append(zf)
             ix.append(key[q])
     gn = {g.index: g.name for g in o.vertex_groups}; SI, SW = np.zeros((len(me.vertices), 4), np.uint8), np.zeros((len(me.vertices), 4), np.float32); A = np.ones(len(me.vertices), np.float32)
     for v in me.vertices:
@@ -137,9 +150,10 @@ for k, o in P.items():
         if not w: w = [(1, names.index('head'))]
         for i, (x, b) in enumerate(w): SI[v.index, i] = b; SW[v.index, i] = x
         if k not in ('lash', 'brow', 'eyes'): A[v.index] = ao(v.co, v.normal)
+        if k == 'body' and v.co.z > hatz(v.co) - .03: A[v.index] = min(A[v.index], .04)   # 모자 속 정수리 살은 머리카락 그늘처럼 어둡게
         elif k == 'eyes': A[v.index] = .6
     SW /= np.maximum(SW.sum(1, keepdims=True), 1e-6); vi = np.array(vi); tot += len(ix) // 3
-    D |= {k + '_pos': np.float32(pos), k + '_nor': np.float32(nor), k + '_uv': np.float32(tx), k + '_idx': np.uint32(ix), k + '_si': SI[vi], k + '_sw': SW[vi], k + '_ao': A[vi]}; print(k, len(pos), len(ix) // 3)
+    D |= {k + '_pos': np.float32(pos), k + '_nor': np.float32(nor), k + '_uv': np.float32(tx), k + '_idx': np.uint32(ix), k + '_si': SI[vi], k + '_sw': SW[vi], k + '_ao': A[vi], k + '_zone': np.uint8(zn)}; print(k, len(pos), len(ix) // 3)
 print('tris', tot); np.savez_compressed(OUT, **D); json.dump({'bones': [[b.name, names.index(b.parent.name) if b.parent else -1, *[round(x, 5) for x in b.head_local]] for b in rig.data.bones], 'tips': {n: list(tail(n)) for n in ('ball_l', 'ball_r', 'hand_l', 'hand_r')}}, open(OUT.replace('.npz', '.json'), 'w'))
 bpy.ops.object.select_all(action='DESELECT')
 for o in list(bpy.data.objects):
