@@ -9,6 +9,7 @@ import { W as WRLD, initWorld, loadSave, save, createWall, zoneIdx, zoneBlend, l
 import { createAtmos } from './atmos.js';
 import { createSites, siteIcon } from './sites.js';
 import { createShip, ITEMS as SHIP_ITEMS, HULLS } from './ship.js';
+import { SM, regrain as shipRegrain, swapIn as shipSwap, fitBox as shipFit, holderOf as shipHolder, only as shipOnly } from './shipmat.js';
 { const sv = loadSave(new URLSearchParams(location.search).get('seed')); initWorld(sv.seed, sv.lit); save(); }   // the fixed sea of this world
 import { createIntro, loadShip } from './intro.js';
 import { createProg } from './prog.js';
@@ -59,27 +60,10 @@ const ATM = createAtmos({ scene, SK, key, hemi, front, SEA, bloom, renderer, sta
 
 // —— The raft ——
 const raft = new THREE.Group(); raft.rotation.order = 'YXZ'; scene.add(raft);
-const deckPal = [['#2a2228', '#433a3c', '#5e5450', '#7a6e66', '#958a7c'], ['#2a1c18', '#46302a', '#64483a', '#82624a', '#9c7c5a'], ['#3a2416', '#5c3c22', '#7e5830', '#a27a44', '#c09a5c']];
-const deckM = deckPal.map((cols, i) => mat(woodPlanks(24, 24, { seed: 10 + i, pw: 6, cols })));
-const barkP = new PX(48, 24), BR = ramp(['#160e0a', '#2a1a10', '#3e2a18', '#563a22'], .3);
-barkP.fill((x, y) => BR(.45 + (h2(x >> 2, y, 9) - .5) * .5 - (y % 6 === 0 ? .2 : 0), x, y));
-const logM = new THREE.MeshStandardMaterial({ map: texOf(barkP.done()), roughness: 1 });
-const capP = new PX(16, 16), CR = ramp(['#5a3e24', '#8a6638', '#b8925a', '#d8b47c'], .3);
-capP.fill((x, y) => { const r = Math.hypot(x - 7.5, y - 7.5); return r > 7.6 ? CR(.05, x, y) : CR(.55 + .3 * Math.sin(r * 1.6), x, y); });
-const capM = new THREE.MeshStandardMaterial({ map: texOf(capP.done()), roughness: 1 });
-const ropeM = new THREE.MeshStandardMaterial({ color: '#a8875a', roughness: 1 });
-const sproutP = new PX(10, 12), GR = ramp(['#14361c', '#22562a', '#3a8038', '#6cb04a', '#a6d86a'], .22);
-sproutP.line(5, 11, 5, 5, GR(.3, 0, 0)); sproutP.ellipse(3, 5, 2.6, 1.6, (x, y, dx) => GR(.7 - dx * .2, x, y)); sproutP.ellipse(7.2, 3.5, 2.6, 1.6, (x, y, dx) => GR(.85 - dx * .2, x, y)); sproutP.outline(.3);
-const sproutT = texOf(sproutP.done());
+const deckM = SM.deck, logM = SM.log, capM = SM.cap, ropeM = SM.rope;   // 배 재질: shipmat.js(사진 질감)
 const lampL = new THREE.PointLight('#ffa850', 6, 10, 1.8); scene.add(lampL);
 const fill = new THREE.PointLight('#b8a8ff', 1.6, 7, 2); scene.add(fill);
 const hero = makeCastaway(); scene.add(hero.root);
-// —— Sail cloth and pennant (the masts themselves are fittings: ship.js) ——
-const sailP = new PX(36, 40), SC = ramp(['#8a7c68', '#b8a88c', '#dccdb0', '#f2e6cc'], .3), SR = ramp(['#5c1418', '#8e2226', '#b4342e'], .3);
-sailP.fill((x, y) => { const stripe = y > 15 && y < 22, patch = x > 4 && x < 13 && y > 26 && y < 35, v = .6 + (h2(x >> 2, y >> 2, 6) - .5) * .25 - (x % 9 === 0 ? .15 : 0);
-  if (patch && (x === 5 || x === 12 || y === 27 || y === 34) && (x + y) % 2) return hex('#4a3a2a'); return stripe ? SR(v, x, y) : patch ? SC(v - .25, x, y) : SC(v, x, y); });
-sailP.rect(0, 0, 36, 1, hex('#5a4a3a')); sailP.rect(0, 39, 36, 1, hex('#5a4a3a'));
-const penP = new PX(16, 4); penP.fill((x, y) => (y === 0 || y === 3) && x > 10 - y ? null : hex(x < 5 ? '#f2e6cc' : '#b4342e'));
 // water washing over the deck: thin film that creeps in from one side, sometimes all the way to the middle, and leaves wet planks behind
 const washU = { t: { value: 0 }, lvl: { value: 0 }, dir: { value: new THREE.Vector2(0, 1) }, lap: { value: .1 }, wet: { value: 0 }, hs: { value: new THREE.Vector2(1.5, 1.5) },
   wc: { value: new THREE.Color('#2c2868') }, fc: { value: new THREE.Color('#bdb2e6') } };
@@ -109,16 +93,16 @@ const wash = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 3.1).rotateX(-Math.PI /
 wash.position.y = .128; wash.renderOrder = 2; raft.add(wash);
 const W = { lvl: 0, wet: 0, t0: -99, peak: 0, ang: 0, next: 4 };
 // —— the ship: hull + deck grid + fittings placed freely (ship.js) ——
-const ship = createShip({ raft, deckM, logM, capM, ropeM, sailTex: texOf(sailP.done()), penTex: texOf(penP.done()), sproutT }); window.__ship = ship; scene.add(ship.spot, ship.spotT);
+const ship = createShip({ raft }); window.__ship = ship; scene.add(ship.spot, ship.spotT);
 const raftRect = () => ship.rect(), oar = ship.oar, rowOars = ship.rowOars;
 ship.onRebuild = () => { const rr = raftRect(); wash.geometry.dispose(); wash.geometry = new THREE.PlaneGeometry(rr.hw * 2 + .1, rr.hd * 2 + .1).rotateX(-Math.PI / 2); wash.position.set(rr.cx, .128 + ship.deckY(), rr.cz); washU.hs.value.set(rr.hw, rr.hd); const wr = ship.waterRect(); SEA.u.rh.value.set(wr.hw + .05, wr.hd + .05); SEA.u.rk.value = wr.cut ? 1 : 0; };
 ship.onRebuild();
 
 // —— Shared props for the stream ——
-const proto = {
-  plank: box(1, .07, .22, deckM[1]),
-  crate: crate(.55),
-  barrel: barrel(.22, .55),
+const proto = {   // 떠다니는 판자·상자·통: 사진 질감 판자와 실사 모델(오기 전에는 단순한 모양)
+  plank: shipRegrain(box(1.1, .06, .2, SM.deck[2])),
+  crate: shipSwap(shipHolder(box(.55, .55, .55, SM.deck[0])), 'wooden_crate_01', m => shipFit(m, .62)),
+  barrel: shipSwap(shipHolder(box(.4, .55, .4, SM.beam)), 'wooden_barrels_01', m => { shipFit(shipOnly(m, 'wooden_barrels_01_barrel02'), 0, { h: .62 }); }),
 };
 const NAMES = { plank: '판자', crate: '상자', barrel: '통' };
 const rockM = mat(rock(64, 64, { seed: 7, cols: ['#120e1c', '#1e1a2c', '#2c263e', '#3c3452', '#4e4466'] }));
@@ -167,7 +151,7 @@ function stream(now) {
   // nearest first
   buildQ.sort((a, b) => { const [ax, az] = a.split(':').map(Number), [bx, bz] = b.split(':').map(Number); return Math.hypot(ax - ccx, az - ccz) - Math.hypot(bx - ccx, bz - ccz); });
   for (let i = buildQ.length - 1; i >= 0; i--) if (!want.has(buildQ[i])) buildQ.splice(i, 1);
-  for (const [k, c] of chunks) if (!want.has(k)) { scene.remove(c.g); c.g.traverse(o => { if (o.geometry && !Object.values(proto).some(p => p.geometry === o.geometry)) o.geometry.dispose(); if (o.material) groundMats.delete(o.material); if (o.material && o.material.map && o.isMesh && o.material.userData.own) o.material.map.dispose(); }); chunks.delete(k); }
+  for (const [k, c] of chunks) if (!want.has(k)) { scene.remove(c.g); c.g.traverse(o => { if (o.geometry && !o.userData.keepGeo && !Object.values(proto).some(p => p.geometry === o.geometry)) o.geometry.dispose(); if (o.material) groundMats.delete(o.material); if (o.material && o.material.map && o.isMesh && o.material.userData.own) o.material.map.dispose(); }); chunks.delete(k); }
   refreshLists();
 }
 

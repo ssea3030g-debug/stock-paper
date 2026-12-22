@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { glow } from './px.js';
 import { particles } from './fx.js';
 import { crate, barrel } from './kit.js';
+import { glb, glbNow, cloneModel, sailMat, SM, regrain, real } from './shipmat.js';
 
 // —— 해적단 ——
 // hull: ship.js 선체를 빌려 쓰고(어둡게 타르칠), 돛·깃발·선원·포문은 여기서 붙인다
@@ -108,14 +109,59 @@ function sailor(R, fk) {
   else { S(new THREE.CylinderGeometry(.22, .22, .03, 3).translate(0, 1.66, 0), '#141210'); S(new THREE.CylinderGeometry(.09, .12, .14, 10).translate(0, 1.73, 0), '#141210'); }   // 삼각모
   g.userData = { armL, armR, ph: R() * 6.28 }; return g; }
 
+// —— 실사 범선(Poly Haven CC0 '네덜란드 범선'): 곳간단 = 중형, 흑조단 = 대형. 받기 전에는 아래 buildModel(선체를 빌린 배)로 대신한다 ——
+const GLB_OF = { gok: { name: 'dutch_ship_medium', rot: -Math.PI / 2, len: 17, sail: '#b49a78', hull: '#d0c4b4' }, black: { name: 'dutch_ship_large_02', rot: 0, len: 26, sail: '#3a3634', hull: '#6e625a' } };
+export function buildGLBModel(fk, src) {
+  const F = FAC[fk], G = GLB_OF[fk], root = new THREE.Group(); root.rotation.order = 'YXZ';
+  const hullG = new THREE.Group(); root.add(hullG);
+  const m = cloneModel(src); m.rotation.y = G.rot; hullG.add(m);
+  // 길이 맞추기: 선체(돛·밧줄 뺀 몸통) 길이가 G.len m가 되게
+  let body = null; m.traverse(o => { if (o.isMesh && /baseB/.test(o.name + (o.parent ? o.parent.name : '')) && !body) body = o; });
+  if (!body) m.traverse(o => { if (o.isMesh && o.material && /hull/.test(o.material.name) && !body) body = o; });
+  m.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(body || m), sz = bb.getSize(new THREE.Vector3()); const k = G.len / sz.z; m.scale.setScalar(k);
+  // 재질: 모델마다 돛·선체 색을 따로 (가라앉을 때 돛을 어둡게 하므로 사본)
+  const sails = [];
+  m.traverse(o => { if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; const mt = o.material; if (!mt) return;
+    if (/sail/.test(mt.name)) { o.material = mt.clone(); o.material.color.set(G.sail); o.material.side = THREE.DoubleSide; o.userData.c0 = o.material.color.clone(); sails.push(o); }
+    else if (/hull/.test(mt.name)) { o.material = mt.clone(); o.material.color.set(G.hull); }
+    else if (/rigging/.test(mt.name) && fk === 'black') { o.material = mt.clone(); o.material.color.set('#8a7e74'); } });
+  root.updateMatrixWorld(true);
+  const B = new THREE.Box3().setFromObject(body || m), zb = B.max.z, zs = B.min.z;
+  const rc = new THREE.Raycaster(), hits = [], tgt = body || m;
+  const side = (z, y) => { rc.set(new THREE.Vector3(40, y, z), new THREE.Vector3(-1, 0, 0)); hits.length = 0; rc.intersectObject(tgt, true, hits); return hits.length ? hits[0].point.x : B.max.x * .8; };
+  const topAt = (x, z) => { rc.set(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0)); hits.length = 0; rc.intersectObject(tgt, true, hits); return hits.length ? hits[0].point.y : 1.5; };
+  // 갑판 높이: 배 가운데 몇 곳의 가장 낮은 윗면(돛대·선실 지붕을 피한다)
+  const dY = Math.min(...[-.25, -.1, .05, .2].map(f => topAt(0, (zb + zs) / 2 + f * (zb - zs)))), hw = side((zb + zs) / 2, dY - .3);
+  // 깃발: 가장 높은 돛대 끝
+  let top = new THREE.Vector3(0, -1e9, 0); const v = new THREE.Vector3();
+  m.traverse(o => { if (!o.isMesh || !/rigging/.test(o.material.name)) return; const P = o.geometry.attributes.position; for (let i = 0; i < P.count; i += 3) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (v.y > top.y) top.copy(v); } });
+  const fw = 2.2, fh = 1.4, fg = new THREE.PlaneGeometry(fw, fh, 12, 5).translate(fw / 2, 0, 0), flag = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ map: flagTex(F.flag), side: THREE.DoubleSide, alphaTest: .5, roughness: 1 }));
+  flag.position.set(top.x, top.y - fh / 2 + .05, top.z); flag.castShadow = true; hullG.add(flag); flag.userData.base = fg.attributes.position.array.slice();
+  // 포: 뱃전에서 내민 무쇠 포신(갑판 아래 포문 높이)
+  const guns = [], gy = dY - .45, L = zb - zs;
+  F.guns.forEach((_, gi) => { const z = zs + L * (.25 + .55 * (gi + .5) / F.guns.length); for (const sd of [-1, 1]) { const x = side(z, gy) * sd;
+    const port = new THREE.Mesh(new THREE.BoxGeometry(.06, .5, .55), TAR); port.position.set(x, gy, z); hullG.add(port);
+    const brl = new THREE.Mesh(new THREE.CylinderGeometry(.11, .15, 1.2, 14).rotateZ(Math.PI / 2).translate(x + sd * .35, gy, z), IRON); brl.castShadow = true; hullG.add(brl);
+    guns.push({ x: x + sd * .9, y: gy, z, sd, brl, x0: x + sd * .35 }); } });
+  // 고물 등불
+  const lz = zs + 1.2, ly = topAt(0, zs + 2) + 1.6, lant = new THREE.Mesh(new THREE.BoxGeometry(.4, .6, .4), LANT); lant.position.set(0, ly, lz); hullG.add(lant);
+  const lg = glow('#ffb060', 4, 1.4); lg.position.set(0, ly, lz); lg.material = lg.material.clone(); hullG.add(lg);
+  // 선원: 갑판 위에 흩어 세운다
+  const R = rng(fk.length * 97 + 3), crew = [];
+  for (let k = 0; k < F.crew; k++) { const z = zs + L * (.15 + .7 * R()), xm = side(z, dY + .4) * .6, x = (R() * 2 - 1) * xm, mm = sailor(R, fk); mm.position.set(x, topAt(x, z) - .02, z); mm.rotation.y = (R() - .5) * 3; root.add(mm); crew.push(mm); }
+  const torches = []; for (let k = 0; k < 2; k++) { const s = glow('#ff9a40', 1.5, 1.2); s.material = s.material.clone(); const c = crew[k * 2 % crew.length]; s.position.set(.26, 1.25, .1); c.add(s); torches.push(s); }
+  const fires = []; for (let k = 0; k < 9; k++) { const z = zs + L * (.1 + .8 * (k + R() * .6) / 9), x = (R() - .5) * side(z, dY + .4), f = glow(k % 2 ? '#ff8a2a' : '#ffb040', 3, 1.6); f.material = f.material.clone(); f.position.set(x, topAt(x, z) + .9, z); f.visible = false; f.userData.ph = R() * 6; hullG.add(f); fires.push(f); }
+  return { root, hullG, flag, guns, sails, crew, torches, fires, lant: lg, sc: 1, zb, zs, dY, hw, fk, inUse: false, lightPos: new THREE.Vector3(0, ly, lz), real: true };
+}
 function buildModel(ship, fk) {
+  if (GLB_OF[fk]) { const src = glbNow(GLB_OF[fk].name); if (src) return buildGLBModel(fk, src); glb(GLB_OF[fk].name); }
   const F = FAC[fk], [ht, W, L] = F.hull, sc = F.sc;
   const root = new THREE.Group(); root.rotation.order = 'YXZ';
   const hullG = new THREE.Group(); hullG.scale.setScalar(sc); root.add(hullG);
   const pv = ship.previewHull(ht, W, L); const hull = pv.children[0]; pv.remove(hull); hullG.add(hull);
   const HD = { keel: { deckY: .42, bow: 1.9, stern: .45 }, junk: { deckY: .4, bow: .7, stern: 1.1 } }[ht], hd = L / 2, zb = hd + HD.bow, zs = -hd - HD.stern, dY = HD.deckY;
   // 타르칠한 어두운 선체
-  hull.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; const dk = m => { const c = m.clone(); if (c.color) c.color.multiplyScalar(fk === 'drift' ? .7 : .55); if (c.emissive) c.emissiveIntensity *= .3; return c; }; o.material = Array.isArray(o.material) ? o.material.map(dk) : dk(o.material); });
+  hull.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; const c = o.geometry.attributes.color; if (c) { o.geometry = o.geometry.clone(); const cc = o.geometry.attributes.color; for (let i = 0; i < cc.count; i++) cc.setXYZ(i, cc.getX(i) * .62, cc.getY(i) * .58, cc.getZ(i) * .55); } });
   // 선체 표면 재기(포문·선원 자리)
   root.updateMatrixWorld(true); const rc = new THREE.Raycaster(), hits = [];
   const side = (z, y) => { rc.set(new THREE.Vector3(W + 4, y, z), new THREE.Vector3(-1, 0, 0)); hits.length = 0; rc.intersectObject(hull, true, hits); return hits.length ? hits[0].point.x / sc : W / 2; };
@@ -132,8 +178,8 @@ function buildModel(ship, fk) {
     hullG.add(new THREE.Mesh(new THREE.BoxGeometry(pts[pts.length - 1][0] * 2, .06, .06).translate(0, y1 - .05, z - .02), WOOD)); }
   const R = rng(fk.length * 97 + 3), lines = [], P = (a, b) => lines.push(...a, ...b);
   const masts = fk === 'black' ? [{ z: 2.0, h: 8.6 }, { z: -1.2, h: 9.4 }] : fk === 'gok' ? [{ z: .5, h: 6.6 }] : [{ z: 1.6, h: 6.0 }, { z: -1.0, h: 7.0 }];
-  const sails = [], sailM = (emb, s) => new THREE.MeshStandardMaterial({ map: sailTex(F.sail, s, emb), roughness: 1, side: THREE.DoubleSide, color: '#ffffff' });
-  const mkSail = (geo, m) => { const me = new THREE.Mesh(geo, m); me.castShadow = true; me.receiveShadow = true; hullG.add(me); sails.push(me); return me; };
+  const sails = [], sailM = (emb, s) => { const m = sailMat(F.sail.base).clone(); return m; };
+  const mkSail = (geo, m) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.5, uv.getY(i) * 1.5); const me = new THREE.Mesh(geo, m); me.castShadow = true; me.receiveShadow = true; me.userData.c0 = m.color.clone(); hullG.add(me); sails.push(me); return me; };
   const mA = sailM(false, 11), mB = sailM(fk === 'black', 12);
   for (const [mi, M] of masts.entries()) { const base = topAt(0, M.z) - .1; hullG.add(cyl(.11, .07, M.h, 0, base, M.z)); M.top = base + M.h; M.base = base;
     hullG.add(cyl(.2, .22, .08, 0, base + M.h * .55, M.z, WOOD));   // 장루
@@ -239,7 +285,7 @@ body.intro #pir,body.build #pir,body.mapbig #pir{display:none!important}
   const canToll = P => P && !P.shot && (P.st === 'approach' || P.st === 'fight') && !P.board;
 
   // —— 등장 ——
-  function getModel(fk) { let M = models[fk].find(m => !m.inUse); if (!M) { M = buildModel(ship, fk); models[fk].push(M); } M.inUse = true; M.root.visible = true; M.crew.forEach(c => c.visible = true); M.fires.forEach(f => f.visible = false); M.sails.forEach(m => m.material.color.setScalar(1)); scene.add(M.root); return M; }
+  function getModel(fk) { let M = models[fk].find(m => !m.inUse); if (!M) { M = buildModel(ship, fk); models[fk].push(M); } M.inUse = true; M.root.visible = true; M.crew.forEach(c => c.visible = true); M.fires.forEach(f => f.visible = false); M.sails.forEach(m => m.material.color.copy(m.userData.c0)); scene.add(M.root); return M; }
   function spawn(fk, ang, dist, t) {
     const D = dist ?? (lookout() ? 300 : 230); let x = 0, z = 0, ok = false;
     for (let k = 0; k < 14 && !ok; k++) { const a = (ang ?? (Math.hypot(S.vx, S.vz) > 1 ? S.hd : Math.random() * 6.283)) + (k ? (Math.random() - .5) * 3 : 0); x = S.x + Math.sin(a) * D; z = S.z + Math.cos(a) * D;
@@ -343,7 +389,7 @@ body.intro #pir,body.build #pir,body.mapbig #pir{display:none!important}
         if (Math.random() < dt * 22) SMK.add(bx, by + 1, bz, (Math.random() - .5), 2.5 + Math.random() * 2, (Math.random() - .5), t, 8, 2.8 + Math.random() * 2.4, .2); }
       M.crew.forEach((c, k) => { if (u > 1 + k * .4) c.visible = false; });
       M.fires.forEach((f, k) => { const on = u > k * .35 && u < 12.5; f.visible = on; if (on) { const fl = .75 + .25 * Math.sin(t * 19 + f.userData.ph) + .15 * Math.sin(t * 7.3 + k); f.scale.set(1.3 * fl, 2.1 * fl * Math.min(1, (u - k * .35) * 1.5), 1); f.material.opacity = Math.min(1, (12.5 - u) / 2); } });
-      M.sails.forEach(m => { m.material.color.setScalar(Math.max(.25, 1 - u * .08)); });
+      M.sails.forEach(m => { m.material.color.copy(m.userData.c0).multiplyScalar(Math.max(.25, 1 - u * .08)); });
       if (u > 16) { P.st = 'gone'; } }
     else if (!busy) {
       let want = P.hd;
