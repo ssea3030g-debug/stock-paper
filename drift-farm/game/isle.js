@@ -407,7 +407,14 @@ export function setLit(lh, on) { if (!lh) return; lh.on = on; if (lh.gl) lh.gl.v
 let COCO_G = null, COCO_M = null, FIB_G = null, TWR_ = null;
 const TWR = new Proxy({}, { get: (_, k) => (TWR_ || (TWR_ = { white: real('plaster', { tint: '#f2ede4', m: 7, vary: .06 }), red: real('plaster', { tint: '#a8302a', m: 7, vary: .06 }), win: new THREE.MeshStandardMaterial({ color: '#2a1c10', emissive: '#ffb050', emissiveIntensity: .9, roughness: .4 }) }))[k] });
 const fiberGeo = () => { const GG = FL.grassGeo(6), l = [0, 1, 2].map(k => GG[3 + k].clone().scale(.9, .75, .9)), gm = mergeGeometries(l), n = gm.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const v = .5 + .5 * Math.min(1, gm.attributes.uv.getY(i) * 1.4); c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = v; } gm.setAttribute('color', new THREE.BufferAttribute(c, 3)); return gm; };
+// 잠긴 섬(신과의 영토·물에 잠긴 작은 섬)은 물이 빠진 뒤 모습으로 짓고 통째로 내려 둔다: 땅을 젖은 모래로만 칠하거나 식물을 빼먹지 않게
 export function buildIsle(I) {
+  const dz = I.dz || 0; if (!dz || I.nol) return buildIsle0(I);
+  I.dz = 0; let B; try { B = buildIsle0(I); } finally { I.dz = dz; }
+  for (const c of B.g.children) c.position.y += dz; for (const q of B.gather) if (q.y !== undefined) q.y += dz; if (B.lh) B.lh.p0y += dz;
+  return B;
+}
+function buildIsle0(I) {
   if (I.nol) return seaSite(I);   // 땅 없는 바깥 장소
   const MM = mats(), g = new THREE.Group(), B = new Batch(), R = k => h2(I.cx * 7 + k, I.cz * 13 - k, 41), H = (x, z) => heightAt(I, x, z);
   const ext = I.R * 1.55, N = Math.max(60, Math.min(300, Math.round(ext * 2 / .14)));
