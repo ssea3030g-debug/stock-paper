@@ -2,7 +2,11 @@
 import * as THREE from 'three';
 import { PX, ramp, hex, h2, fbm, texOf, rock, cobbles, woodPlanks, glow, billboard } from './px.js';
 import { mat, mesh, box, crate, barrel } from './kit.js';
-import { sky, sea, stars, particles, beamCard, flick } from './fx.js';
+import { stars, particles, beamCard, flick } from './fx.js';
+import { uLk, GLSL_LK, lk, setAniso, allPhotos, ready as lookReady } from './look.js';
+import { createSky } from './sky.js';
+import { createSea } from './sea.js';
+import { Post } from './post.js';
 import { makeCastaway } from './castaway.js';
 import { isleAt, buildIsle, prof, groundAt, TYPE_LABEL, getMats, groundMats, setLit } from './isle.js';
 import { W as WRLD, initWorld, loadSave, save, createWall, zoneIdx, zoneBlend, lightAt, LIFT, LIGHT_R, gateOpen, nextLH, edgeK, LH_NAME, LH_PART, ZONE_NAME, GATE_NAME } from './world.js';
@@ -13,27 +17,22 @@ import { createShip, ITEMS as SHIP_ITEMS, HULLS } from './ship.js';
 import { createIntro, loadShip } from './intro.js';
 import { createProg } from './prog.js';
 import { createPirates } from './pirates.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const $ = id => document.getElementById(id);
 const cv = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
+setAniso(Math.min(16, renderer.capabilities.getMaxAnisotropy()));   // 톤매핑은 post.js가 맡는다
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 // 화질: 2 = 최고(기기 해상도·MSAA 계단 제거·부드러운 그림자), 1 = 고화질, 0 = 가볍게
 let Q = 2;
 try { const q = localStorage.getItem('drift-q'); Q = q === 'low' ? 0 : q === 'high' ? 1 : 2; } catch (e) {}
 let HQ = Q > 0;
 const camera = new THREE.PerspectiveCamera(50, 1, .3, 900);
-let composer = null, bloom = null, INTRO = null;
+let POST = null, INTRO = null;
 function resize() {
   const w = innerWidth, h = innerHeight, cine = INTRO && (INTRO.active || INTRO.starting), target = cine || Q === 2 ? 1e9 : Q === 1 ? 960 : 400, pr = Math.max(.4, Math.min(devicePixelRatio, 2, target / w) * (window.__DR || 1));
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w / h;
-  if (composer) { const smp = Q === 2 ? 4 : 0; for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== smp) { rt.samples = smp; rt.dispose(); }
-    composer.setPixelRatio(pr); composer.setSize(w, h); bloom.enabled = HQ; }
+  if (POST) { POST.setSize(w, h, pr, HQ ? 4 : 0); SEA.on = HQ; }
   if (INTRO) INTRO.resize(w, h, pr);
   camera.fov = w / h < .8 ? 56 : 42; camera.updateProjectionMatrix();
 }
@@ -42,20 +41,15 @@ addEventListener('resize', resize);
 // —— Scene, light, sea ——
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#3b2f5e', .011);
-const SK = sky({ top: '#0f0c26', mid: '#3a2c62', hor: '#c9746a', moonDir: new THREE.Vector3(.5, .22, -1), moonCol: '#ffd0e0', moonI: .55 }); scene.add(SK.mesh);
-const key = new THREE.DirectionalLight('#a99be0', 1.0); key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 3; Object.assign(key.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 90 }); key.shadow.bias = -.0008; key.shadow.normalBias = .03;
-const hemi = new THREE.HemisphereLight('#6a5aa0', '#120c20', 1.1);
+const key = new THREE.DirectionalLight('#ffffff', 1); key.castShadow = true;
+key.shadow.mapSize.set(Q === 2 ? 4096 : 2048, Q === 2 ? 4096 : 2048); key.shadow.radius = 2.2; Object.assign(key.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 150 }); key.shadow.bias = -.0004; key.shadow.normalBias = .035;
+const hemi = new THREE.HemisphereLight('#ffffff', '#333333', 0);   // 번개가 칠 때만 켜진다. 평소 간접광은 하늘 환경맵(scene.environment)
 scene.add(key, key.target, hemi);
-const front = new THREE.DirectionalLight('#e8b8d0', .7); scene.add(front, front.target);   // 노을빛 앞쪽 보조광: 카메라 쪽 면(섬의 앞면)이 검게 죽지 않게
-// final pass: bloom (high quality only) + tone mapping and sRGB for every material, the sea and sky shaders included
-composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })); composer.addPass(new RenderPass(scene, camera));
-bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .7, .82); composer.addPass(bloom); composer.addPass(new OutputPass());
+const SKY = createSky(renderer, scene), SEA = createSea(renderer, scene, SKY); POST = new Post(renderer, scene, camera);
 resize();
-const SEA = sea(700, { ppm: 10, deep: '#0d0a26', shallow: '#2b2554', crest: '#8a78b8', foam: '#cfc6ee' }); scene.add(SEA.mesh);
-SEA.u.rh.value.set(1.55, 1.55);
-const starsM = stars(500, 3); starsM.material.uniforms.k.value = 0; scene.add(starsM);
-const ATM = createAtmos({ scene, SK, key, hemi, front, SEA, bloom, renderer, stars: starsM, mats: getMats(), grounds: groundMats, camera }); window.__ATM = ATM; window.__atmosAdopt = m => ATM.adopt(m);
+const starsM = stars(1400, 3, { px: 2.6 }); starsM.material.uniforms.k.value = 0; scene.add(starsM);
+SEA.hide.add(starsM);
+const ATM = createAtmos({ scene, SKY, key, hemi, SEA, POST, stars: starsM, camera }); ATM.update(0, true); window.__ATM = ATM; window.__SEA = SEA; window.__SKY = SKY; window.__R = renderer; window.__POST = POST; window.__look = { wait: () => Promise.all([lookReady, POST.ready, allPhotos(), ...Object.values(SKY.tex).map(t => t.p)]) }; window.__atmosAdopt = m => ATM.adopt(m);
 
 // —— The raft ——
 const raft = new THREE.Group(); raft.rotation.order = 'YXZ'; scene.add(raft);
@@ -72,7 +66,6 @@ const sproutP = new PX(10, 12), GR = ramp(['#14361c', '#22562a', '#3a8038', '#6c
 sproutP.line(5, 11, 5, 5, GR(.3, 0, 0)); sproutP.ellipse(3, 5, 2.6, 1.6, (x, y, dx) => GR(.7 - dx * .2, x, y)); sproutP.ellipse(7.2, 3.5, 2.6, 1.6, (x, y, dx) => GR(.85 - dx * .2, x, y)); sproutP.outline(.3);
 const sproutT = texOf(sproutP.done());
 const lampL = new THREE.PointLight('#ffa850', 6, 10, 1.8); scene.add(lampL);
-const fill = new THREE.PointLight('#b8a8ff', 1.6, 7, 2); scene.add(fill);
 const hero = makeCastaway(); scene.add(hero.root);
 // —— Sail cloth and pennant (the masts themselves are fittings: ship.js) ——
 const sailP = new PX(36, 40), SC = ramp(['#8a7c68', '#b8a88c', '#dccdb0', '#f2e6cc'], .3), SR = ramp(['#5c1418', '#8e2226', '#b4342e'], .3);
@@ -81,37 +74,34 @@ sailP.fill((x, y) => { const stripe = y > 15 && y < 22, patch = x > 4 && x < 13 
 sailP.rect(0, 0, 36, 1, hex('#5a4a3a')); sailP.rect(0, 39, 36, 1, hex('#5a4a3a'));
 const penP = new PX(16, 4); penP.fill((x, y) => (y === 0 || y === 3) && x > 10 - y ? null : hex(x < 5 ? '#f2e6cc' : '#b4342e'));
 // water washing over the deck: thin film that creeps in from one side, sometimes all the way to the middle, and leaves wet planks behind
-const washU = { t: { value: 0 }, lvl: { value: 0 }, dir: { value: new THREE.Vector2(0, 1) }, lap: { value: .1 }, wet: { value: 0 }, hs: { value: new THREE.Vector2(1.5, 1.5) },
-  wc: { value: new THREE.Color('#2c2868') }, fc: { value: new THREE.Color('#bdb2e6') } };
+const washU = { t: { value: 0 }, lvl: { value: 0 }, dir: { value: new THREE.Vector2(0, 1) }, lap: { value: .1 }, wet: { value: 0 }, hs: { value: new THREE.Vector2(1.5, 1.5) }, };
+// 갑판 위 물
 const wash = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 3.1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-  uniforms: washU, transparent: true, depthWrite: false,
-  vertexShader: `varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-  fragmentShader: `varying vec2 vP; uniform float t, lvl, lap, wet; uniform vec2 dir, hs; uniform vec3 wc, fc;
-    float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }   // sin-free hash: phone GPUs lose precision in sin() of big numbers and the noise breaks into squares
+  uniforms: { ...washU, uLk, uEnv: { value: SKY.cube.texture }, uKeyC: SEA.u.uKeyC }, transparent: true, depthWrite: false, fog: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  vertexShader: `varying vec2 vP; varying vec3 vW; varying mat3 vM; void main(){ vP = position.xz; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vM = mat3(modelMatrix); gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `varying vec2 vP; varying vec3 vW; varying mat3 vM; uniform float t, lvl, lap, wet; uniform vec2 dir, hs; uniform samplerCube uEnv; uniform vec3 uKeyC; ${GLSL_LK}
+    float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+    float hgt(vec2 p){ return n(p * 3.1 + vec2(t * .8, -t * .5)) * .6 + n(p * 7.3 - t * 1.1) * .28 + n(p * 15. + t * 1.7) * .12; }
     void main(){
-      vec2 p = (floor(vP * 14.) + .5) / 14.;                                   // same chunky pixels as the sea
-      float eS = hs.x * abs(dir.x) + hs.y * abs(dir.y) - dot(p, dir), eA = min(hs.x - abs(p.x), hs.y - abs(p.y));       // distance in from the incoming side / from any edge
-      float nz = n(p * 2.6 + dir * t * 1.2) - .5, nz2 = n(p * 5. - t * .9) - .5;
-      float reach = max(lvl + nz * .55, 0.), edge = lap + nz2 * .1;
-      float inS = step(eS, reach) * step(.02, lvl), inA = step(eA, edge);
-      float water = max(inS, inA * step(.55, n(p * 3. + t * .5)));   // the edges only lap in here and there
-      float front = inS * step(reach - .09, eS);                               // the leading edge of the surge: lighter, frothy
-      float wetM = step(eS, wet + nz * .5) * (1. - water);
-      float sh = step(.62, n(p * 4. + vec2(t * .7, -t * .4)));                 // little moving highlights in the film
-      vec4 c = vec4(wc, .58 * water);                                          // see-through: the planks still show under it
-      c.rgb = mix(c.rgb, fc * .6, sh * .3 * water);
-      c = mix(c, vec4(fc * .9, .7), front * step(.5, n(p * 7. + t * 2.)));
-      c = mix(c, vec4(.03, .02, .07, .38), wetM);
-      if (c.a < .01) discard;
-      gl_FragColor = c; }`,
+      // 갑판에 얇게 번지는 물: 하늘을 비추는 투명한 막, 앞자락에는 거품, 물러난 자리는 젖어 어두워진다
+      vec2 p = vP; float eS = hs.x * abs(dir.x) + hs.y * abs(dir.y) - dot(p, dir), eA = min(hs.x - abs(p.x), hs.y - abs(p.y));
+      float nz = n(p * 2.6 + dir * t * 1.2) - .5, nz2 = n(p * 5. - t * .9) - .5, reach = max(lvl + nz * .55, 0.), edge = lap + nz2 * .1;
+      float inS = smoothstep(reach + .03, reach - .06, eS) * step(.02, lvl), inA = smoothstep(edge + .03, edge - .05, eA) * smoothstep(.42, .62, n(p * 3. + t * .5)), water = max(inS, inA);
+      float front = smoothstep(reach - .16, reach - .02, eS) * inS, wetM = smoothstep(wet + nz * .5 + .08, wet + nz * .5 - .10, eS) * step(.02, wet);
+      vec2 e = vec2(.02, 0.); float h0 = hgt(p); vec2 g = vec2(hgt(p + e) - h0, hgt(p + e.yx) - h0) / .02 * .018 * (.4 + water);
+      vec3 N = normalize(vM * vec3(-g.x, 1., -g.y)), V = normalize(cameraPosition - vW), R = reflect(-V, N); R.y = abs(R.y); float cv = max(dot(N, V), 0.), F = .02 + .98 * pow(1. - cv, 5.);
+      vec3 sky = textureLod(uEnv, R, 1.5).rgb, E = textureLod(uEnv, vec3(0., 1., 0.), 6.).rgb; vec3 L = normalize(vec3(uLk[1].x, max(uLk[1].y, .03), uLk[1].z)), H = normalize(L + V); float nh = max(dot(N, H), 0.), sp = 1. / max(1. - nh * nh * .998, .002); vec3 spec = min(uKeyC * F * sp * sp * .0025, vec3(6.));
+      float a = water * .30, k = max(water, wetM * .55); vec3 c = E * vec3(.03, .055, .06) * a; a = max(a, wetM * .34); a = clamp(a + F * k, 0., 1.); c += (sky * F + spec) * k;                  // 물빛 + 비친 하늘
+      float lace = 1. - min(abs(n(p * 9. + t * .6) * .6 + n(p * 21. - t) * .4 - .5) * 6., 1.), fo = clamp(front * 1.1 * (.35 + lace) + water * lace * .22, 0., .85); vec3 fc = E * .62 + uKeyC * max(uLk[1].y, .08) * .2;
+      c = mix(c, fc, fo); a = mix(a, 1., fo); if (a < .004) discard; gl_FragColor = vec4(c, a); }`,
 }));
-wash.position.y = .128; wash.renderOrder = 2; raft.add(wash);
+wash.position.y = .128; wash.renderOrder = 2; raft.add(wash); SEA.hide.add(wash);
 const W = { lvl: 0, wet: 0, t0: -99, peak: 0, ang: 0, next: 4 };
 // —— the ship: hull + deck grid + fittings placed freely (ship.js) ——
 const ship = createShip({ raft, deckM, logM, capM, ropeM, sailTex: texOf(sailP.done()), penTex: texOf(penP.done()), sproutT }); window.__ship = ship; scene.add(ship.spot, ship.spotT);
 const raftRect = () => ship.rect(), oar = ship.oar, rowOars = ship.rowOars;
-ship.onRebuild = () => { const rr = raftRect(); wash.geometry.dispose(); wash.geometry = new THREE.PlaneGeometry(rr.hw * 2 + .1, rr.hd * 2 + .1).rotateX(-Math.PI / 2); wash.position.set(rr.cx, .128 + ship.deckY(), rr.cz); washU.hs.value.set(rr.hw, rr.hd); const wr = ship.waterRect(); SEA.u.rh.value.set(wr.hw + .05, wr.hd + .05); SEA.u.rk.value = wr.cut ? 1 : 0; };
+ship.onRebuild = () => { const rr = raftRect(); wash.geometry.dispose(); wash.geometry = new THREE.PlaneGeometry(rr.hw * 2 + .1, rr.hd * 2 + .1).rotateX(-Math.PI / 2); wash.position.set(rr.cx, .128 + ship.deckY(), rr.cz); washU.hs.value.set(rr.hw, rr.hd); };
 ship.onRebuild();
 
 // —— Shared props for the stream ——
@@ -195,7 +185,7 @@ const netGeo = new THREE.BufferGeometry(); { const pos = [], uv = [], idx = [];
   for (let i = 0; i <= NRg; i++) for (let j = 0; j <= NSg; j++) { pos.push(0, 0, 0); uv.push(j / NSg, 1 - i / NRg * .98); }
   for (let i = 0; i < NRg; i++) for (let j = 0; j < NSg; j++) { const a = i * (NSg + 1) + j, b = a + NSg + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
   netGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); netGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); netGeo.setIndex(idx); }
-const net = new THREE.Mesh(netGeo, new THREE.MeshLambertMaterial({ map: texOf(netTexP.done()), alphaTest: .5, side: THREE.DoubleSide }));
+const net = new THREE.Mesh(netGeo, new THREE.MeshStandardMaterial({ roughness: .95, map: texOf(netTexP.done()), alphaTest: .5, side: THREE.DoubleSide }));
 net.frustumCulled = false; net.visible = false; scene.add(net);
 const NW = 12, weights = new THREE.InstancedMesh(new THREE.BoxGeometry(.075, .075, .075), new THREE.MeshStandardMaterial({ color: '#3a3a44', roughness: .5, metalness: .4 }), NW);
 weights.frustumCulled = false; weights.visible = false; scene.add(weights);
@@ -669,7 +659,8 @@ const PIR = createPirates({ scene, camera, S, F, raft, ship, SEA, WRLD, INV, INA
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const ss01 = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 let dtS = .016, drT = 0, drUp = 0, last = performance.now(), fpsT = 0, fpsN = 0, streamT = 0, hudT = 0;
-stream(true);
+stream(true); window.__game = { S, F, YAW, VIEW, CT, camera, scene, raft, islets };
+let SEA_T = 0, SEA_DT = .016; POST.before = () => SEA.render(camera, POST, SEA_T, SEA_DT);
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; clock += dt; const t = clock;
   if (INTRO && INTRO.active && INTRO.tick(dt)) { requestAnimationFrame(frame); return; }
@@ -773,16 +764,12 @@ function frame(now) {
     const h = innerHeight, side = innerWidth > innerHeight && innerHeight < 700; camera.setViewOffset(innerWidth, h, side ? innerWidth * .19 * bk : 0, side ? 0 : h * .15 * bk, innerWidth, h); /* 가로 화면은 패널이 오른쪽 */ } else if (camera.view && camera.view.enabled) camera.clearViewOffset();
   buildLamp.intensity = BUILD.k * .9;   // 꾸미기 중엔 위에서 은은한 작업등: 밤에도 갑판이 보이게
   hero.mesh.visible = !VIEW.fp && !BUILD.on;
-  SK.mesh.position.copy(camera.position);
-  { const d = key.userData.dir; if (d) SEA.u.ldir.value.copy(d); if (d) key.position.set(CT.x + d.x * 45, Math.max(d.y * 45, 16), CT.z + d.z * 45); else key.position.set(CT.x - 25, 30, CT.z - 30); } key.target.position.set(CT.x, 0, CT.z);
-  { const fx2 = Math.sin(YAW.a), fz2 = Math.cos(YAW.a); front.position.set(CT.x + fx2 * 30 + fz2 * 12, 18, CT.z + fz2 * 30 - fx2 * 12); front.target.position.set(CT.x, 0, CT.z); }
+  // 그림자 상자는 시점 앞쪽을 덮고, 그림자가 떨리지 않게 텍셀 단위로 옮긴다
+  { const d = key.userData.dir, tx = 52 / key.shadow.mapSize.x; camera.getWorldDirection(_w).setY(0).normalize(); const kx = CT.x + _w.x * 7, kz = CT.z + _w.z * 7; key.target.position.set(Math.round(kx / tx / 8) * tx * 8, CT.y || 0, Math.round(kz / tx / 8) * tx * 8); key.position.copy(key.target.position).addScaledVector(d, 70); }
 
-  // sea follows (its pattern is in world space, so it never repeats or slides)
-  SEA.mesh.position.set(Math.round(CT.x), 0, Math.round(CT.z));
   starsM.position.copy(camera.position); starsM.material.uniforms.t.value = t;
-  SEA.u.t.value = t; SEA.u.camPos.value.copy(camera.position); SEA.u.fogColor.value.copy(scene.fog.color); SEA.u.fogDensity.value = scene.fog.density;
-  { const rr = ship.waterRect(); _v.set(rr.cx, 0, rr.cz).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.hd); SEA.u.rp.value.set(S.x + _v.x, 0, S.z + _v.z); } SEA.u.ra.value = S.hd;
-  if (sp > .3) SEA.u.vd.value.set(S.vx / sp, S.vz / sp); SEA.u.spd.value = Math.min(1, Math.max(0, (sp - 2.5) / 6));
+  SEA_T = t; SEA_DT = dt; lk.set(0, t); lk.set(5, Math.sin(wa), Math.cos(wa));
+  { const rr = ship.waterRect(); _v.set(rr.cx, 0, rr.cz).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.hd); SEA.setBoat(raft, S.x + _v.x, S.z + _v.z, rr.hw + .05, rr.hd + .05, S.hd, rr.cut ? 1 : 0); }
 
   // lantern + hero
   const fk = flick(t, 2);
@@ -810,7 +797,6 @@ function frame(now) {
     hero.update(dt, want, t);
     for (const w of rowOars) { const on = rowing && hero.sit > .5; w.visible = w.userData.post.visible = on; if (!on) continue; const rc = hero.reach, sd = w.userData.sd;
       w.rotation.y = sd * (rc - .5) * .23; w.rotation.z = sd * Math.max(0, Math.cos(t * 2.2)) * .1; } }
-  fill.position.set(hero.root.position.x + .5, 1.6, hero.root.position.z + 2.2);
 
   // debris bob, nearest in reach, marker
   nearest = null; let nd = netR(); const bellOn = clock < BELL.until;
@@ -936,7 +922,7 @@ function frame(now) {
   refitTick(t);
   if (window.__camAbs) { camera.position.set(...window.__camAbs.p); camera.lookAt(...window.__camAbs.l); }   // 시험용: 절대 시점
   if (window.__camHold) { const H2 = window.__camHold; raft.updateMatrixWorld(); camera.position.copy(raft.localToWorld(_w.set(...H2.p))); camera.lookAt(raft.localToWorld(_w.set(...H2.l))); }   // 시험용: 배 기준 고정 시점
-  composer.render();
+  POST.render();
   requestAnimationFrame(frame);
 }
 // —— Map: fog of war in 20 m cells, islands from the same layout as the world, lighthouses spotted from afar ——

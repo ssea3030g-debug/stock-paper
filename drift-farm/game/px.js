@@ -1,4 +1,4 @@
-// Pixel tools: low-res canvas → NearestFilter texture; dithering, noise, outlines; pixel billboards (lit + shadow-casting)
+// Pixel tools: canvas → texture; dithering, noise, outlines; pixel billboards (lit + shadow-casting)
 import * as THREE from 'three';
 
 export const PPM = 24;   // scene textures: pixels per metre
@@ -51,7 +51,7 @@ export class PX {
 
 export function texOf(canvas, o = {}) {
   const t = new THREE.CanvasTexture(canvas);
-  t.magFilter = THREE.NearestFilter; t.minFilter = o.mip ? THREE.NearestMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = !!o.mip;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
   t.colorSpace = o.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   if (o.repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(o.repeat[0], o.repeat[1]); }
   t.anisotropy = 4;
@@ -130,7 +130,7 @@ export function ground(w, h, o = {}) {   // dirt/grass mix
 // —— Pixel billboards: lit Lambert planes + cut-out shadows ——
 const _depthCache = new Map();
 export function spriteMats(tex, emTex, o = {}) {
-  const m = new THREE.MeshLambertMaterial({ map: tex, alphaTest: .5, side: THREE.DoubleSide, emissiveMap: emTex || null, emissive: emTex ? new THREE.Color(o.emCol ?? '#ffffff') : new THREE.Color(0), emissiveIntensity: o.emI ?? 1 });
+  const m = new THREE.MeshStandardMaterial({ roughness: .9, map: tex, alphaTest: .5, side: THREE.DoubleSide, emissiveMap: emTex || null, emissive: emTex ? new THREE.Color(o.emCol ?? '#ffffff') : new THREE.Color(0), emissiveIntensity: o.emI ?? 1 });
   if (o.color) m.color.set(o.color);
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: .5, side: THREE.DoubleSide });
   const dist = new THREE.MeshDistanceMaterial({ map: tex, alphaTest: .5, side: THREE.DoubleSide });
