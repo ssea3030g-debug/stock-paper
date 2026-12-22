@@ -69,7 +69,7 @@ ${casc(4, (i, m, c) => `{ mat2 M=${m}; vec4 t=texture(uSl[${i}],M*vP/${F(c.L)});
 const RIP = `precision highp float; precision highp sampler2D; in vec2 q; out vec4 o; uniform sampler2D tex; uniform vec2 uShift,uH; uniform vec4 uC,uR0,uR1; uniform vec4 uSpl[8]; uniform float uN,rk,uOn; ${HULL}
 float cov(vec2 p,vec4 r){ return 1.-smoothstep(-.12,.10,hullD(p,r,uH,rk)); }
 void main(){ vec2 u=q+uShift, e=vec2(1./uN,0.); vec4 c=texture(tex,u), a=texture(tex,u+e), b=texture(tex,u-e), d=texture(tex,u+e.yx), f=texture(tex,u-e.yx); float av=(a.x+b.x+d.x+f.x)*.25; if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))){ c=vec4(0.); a=b=d=f=c; av=0.; }
-  vec2 p=uC.xy+(q-.5)*uC.z; float h=c.x+(c.x-c.y)*.988+(av-c.x)*4.*uC.w; h=mix(h,av,.018)*.9985; float dc=uOn>.5?cov(p,uR1)-cov(p,uR0):0.; h+=dc*.030; float fo=mix(c.z,(a.z+b.z+d.z+f.z)*.25,.10)*.991; fo+=abs(dc)*.27;
+  vec2 p=uC.xy+(q-.5)*uC.z; float h=c.x+(c.x-c.y)*.988+(av-c.x)*4.*uC.w; h=mix(h,av,.018)*.9985; float dc=uOn>.5?cov(p,uR1)-cov(p,uR0):0.; h+=dc*.030; float fo=mix(c.z,(a.z+b.z+d.z+f.z)*.25,.10)*.988; fo+=abs(dc)*.17;
   for(int i=0;i<8;i++){ if(uSpl[i].z==0.&&uSpl[i].w==0.)continue; vec2 sp=p-uSpl[i].xy; float g=exp(-dot(sp,sp)/.045); h-=g*uSpl[i].z; fo+=g*uSpl[i].w; }
   fo+=max(abs(av-c.x)-.006,0.)*2.; vec2 ed=smoothstep(vec2(.5),vec2(.44),abs(q-.5)); o=vec4(clamp(h,-.3,.3)*ed.x*ed.y,c.x*ed.x*ed.y,clamp(fo,0.,1.2)*ed.x*ed.y,1.); }`;
 

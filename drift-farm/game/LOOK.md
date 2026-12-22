@@ -37,4 +37,11 @@ game.js는 공용이므로 자기 부분 몇 줄만 고친다.
 ## 합치는 법
 - 기반 브랜치: `claude/project-thread-14fl1e`의 `drift-farm/game/`. 여기서 가져와(merge) 자기 브랜치에서 작업한다.
 - 아티팩트에는 **자기 파일만** 올린다(publish_files의 patch 방식). 올리기 직전 최신 파일을 받아 그 위에 얹는다. 기반이 아티팩트에 올라간 뒤에 올려야 하며, 올라갔는지는 프로젝트 메모리 realtime-raft.md에 적는다.
-- 확인: `node tools/shot.js 출력.jpg '{"p":0.5}'` (기반이 준비되면 추가).
+- 확인: `node tools/shot.js 출력.jpg '{"p":0.5}'`. 값은 그 파일 머리말 참고(시각 p, 날씨 wx, 날짜 day, 자리 at, 시점 cam/hold, 도입부 intro). 배열로 주면 한 번에 여러 장.
+
+## 기반이 돌아가는 방식
+- `sky.js`: 사진 하늘(tex/sky_*.webp) 최대 넷을 섞어 그리고 같은 하늘로 환경맵을 만든다. `atmos.js`가 층의 무게·해와 달 자리·노출을 정한다. 하늘을 더하려면 tools/skies.py로 만들고 SKIES·HOR에 값을 넣는다.
+- 안개색은 그 방위의 수평선 색: `uLk[8..23]` 열여섯 칸, GLSL `horizonC(월드 방향)`. 직접 만든 셰이더의 먼 것도 이것으로 녹인다. `uLk`는 vec4 24칸이므로 손으로 선언하지 말고 `GLSL_LK`를 붙인다.
+- `sea.js`: `SEA.heightAt(x,z,t)`(긴 파도 두 단), `SEA.splash(x,z,깊이,거품)`(물살 시뮬레이션에 물방울), `SEA.hide.add(물체)`(물 비침에서 뺌: 입자·투명막), `SEA.setBoat(...)`. 물은 얕은 곳에서 투명해지므로 섬 지형이 물밑 1.5m까지 이어져야 한다.
+- `post.js`: 톤매핑·번짐·낟알은 여기 한 번뿐. 노출은 `ATM.st.exp`.
+- `space.js`: 도입부의 행성·우주선 외판.

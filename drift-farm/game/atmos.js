@@ -68,9 +68,9 @@ export function createAtmos({ scene, SKY, key, hemi, SEA, POST, stars, camera })
     // 시간대 층의 무게
     const wDusk = ss(.37, .475, pc) * (1 - ss(.545, .635, p)) * (pc > .3 ? 1 : 0), wNight = p > .5 && p <= .92 ? ss(.545, .635, p) * (1 - ss(.885, .92, p) * .5) : pc < 0 ? .5 * (1 - ss(-.08, -.02, pc)) : 0, wDawn = pc < .2 && pc > -.13 ? (pc < 0 ? 1 - wNight : 1 - ss(.045, .15, pc)) : p > .885 ? 1 - wNight : 0, wNoon = Math.max(0, 1 - wDusk - wNight - wDawn);
     const lum = wDawn * .95 * mix(.35, 1, ss(-.08, .02, pc)) + wNoon * 1.35 + wDusk * mix(1, .32, ss(.5, .575, p)) + wNight * .125;       // 하늘 전체의 밝기
-    const cl = ss(.25, .8, wx.cloud), g = Math.min(1, grey), zk = ZN.sky, tint = (k, a = 1) => [k * mix(1, zk.r * se.sky.r, a), k * mix(1, zk.g * se.sky.g, a), k * mix(1, zk.b * se.sky.b, a)];
+    const cl = ss(.25, .8, wx.cloud), g = Math.min(1, grey), zk = ZN.sky, tint = (k, a = .6) => [k * mix(1, zk.r * se.sky.r, a), k * mix(1, zk.g * se.sky.g, a), k * mix(1, zk.b * se.sky.b, a)];
     const azS = Math.atan2(sun.z, sun.x), azM = Math.atan2(moon.z, moon.x), azB = Math.atan2(B.z, B.x), nightTint = mix(1, .8, wNight), gl = lum * mix(1.1, .82, gloom), gc = [gl * nightTint, gl * mix(1, .95, wNight), gl * mix(1, 1.25, wNight)], fl = 1 + ZN.flash * (1.2 + 3 / Math.max(lum, .1) * .4);
-    const G = (k) => { const t = tint(k, .8); return [t[0] * gc[0] / gl, t[1] * gc[1] / gl, t[2] * gc[2] / gl]; }, stormW = Math.max(ss(.4, 1, wet) * .85, storm * .9);
+    const G = (k) => { const t = tint(k, .5); return [t[0] * gc[0] / gl, t[1] * gc[1] / gl, t[2] * gc[2] / gl]; }, stormW = Math.max(ss(.4, 1, wet) * .85, storm * .9);
     SKY.set([
       { n: 'dawn', w: wDawn * (1 - g), az: azS, c: tint(.95 * mix(.35, 1, ss(-.08, .02, pc))) },
       { n: 'noon', w: wNoon * (1 - g) * (1 - cl), az: azS, c: tint(1.35).map((v, i) => v * [.94, 1.01, 1.13][i]) }, { n: 'noon2', w: wNoon * (1 - g) * cl, az: azS, c: tint(1.25) },
