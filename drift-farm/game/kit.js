@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { PX, PPM, ramp, hex, h2, fbm, texOf, woodPlanks, plaster, shingles, billboard, glow, mulberry } from './px.js';
 import { flick } from './fx.js';
+import { real } from './look.js';
 
 // Planar-projected UVs by normal (metres / tile): keeps pixel density the same on any geometry
 export function worldUV(geo, tile, o = {}) {
@@ -31,15 +32,9 @@ export const box = (w, h, d, m, o) => { const g = new THREE.BoxGeometry(w, h, d)
 const M = {};
 export function mats() {
   if (M.ok) return M;
-  M.plank = mat(woodPlanks(96, 96, { pw: 6, len: 48, seed: 2 }));
-  M.plankDark = mat(woodPlanks(96, 96, { pw: 5, len: 32, seed: 4, cols: ['#1a100c', '#2e1d14', '#452a1b', '#5c3a24', '#74492b'] }));
-  M.beam = mat(woodPlanks(48, 48, { pw: 48, len: 96, seed: 6, nails: false, cols: ['#1a0f0b', '#2a1a12', '#3e2618', '#533420'] }));
-  M.wall = mat(plaster(96, 96, { seed: 3, beams: [{ t: 'h', y: 0 }, { t: 'v', x: 0 }, { t: 'v', x: 48 }, { t: 'd', x: 3, y: 3, k: 1, h: 45 }, { t: 'd', x: 93, y: 3, k: -1, h: 45 }] }));
-  M.wall2 = mat(plaster(96, 96, { seed: 8, wall: ['#5d6068', '#767a82', '#90949a', '#a9acb0'], beams: [{ t: 'h', y: 0 }, { t: 'h', y: 48 }, { t: 'v', x: 0 }, { t: 'v', x: 32 }, { t: 'v', x: 64 }] }));
-  M.wall3 = mat(plaster(96, 96, { seed: 12, wall: ['#6c5646', '#8a6f58', '#a4886c', '#bda283'], beams: [{ t: 'h', y: 0 }, { t: 'v', x: 0 }, { t: 'v', x: 48 }] }));
-  M.roof = mat(shingles(96, 96, { seed: 1 }));
-  M.roof2 = mat(shingles(96, 96, { seed: 5, cols: ['#12161c', '#1f2a33', '#2d3b47', '#3e4f5c', '#546676'] }));
-  M.roof3 = mat(shingles(96, 96, { seed: 9, cols: ['#1a140e', '#2e2418', '#4a3b25', '#645034', '#7d6746'] }));
+  M.plank = real('planks', { grain: 'x' }); M.plankDark = real('planks_dark', { grain: 'x' }); M.beam = real('wood', { m: 1.2, grain: 'x', tint: '#9a8a78' });
+  M.wall = real('plaster', { tint: '#cfc4b0' }); M.wall2 = real('stone_wall'); M.wall3 = real('plaster', { tint: '#b89878' });
+  M.roof = real('roof', { tint: '#b08878' }); M.roof2 = real('roof', { tint: '#7c8a94' }); M.roof3 = real('thatch', { m: 1.1 });
   M.ok = true; return M;
 }
 
@@ -85,18 +80,14 @@ export function house(o) {
 }
 
 export function crate(s = .8) {
-  const P = new PX(20, 20), R = ramp(['#2a180e', '#4a2e18', '#6e4826', '#8c6034']);
-  P.fill((x, y) => { const edge = x < 2 || y < 2 || x > 17 || y > 17, diag = Math.abs(x - y) < 1.5; let v = edge || diag ? .75 : .45 + (h2(x >> 2, y, 5) - .5) * .3; if (y % 5 === 0 && !edge) v -= .2; return R(v, x, y); });
-  const m = new THREE.MeshStandardMaterial({ map: texOf(P.done()), roughness: .95 });
+  const m = real('planks', { m: .9, grain: 'x' });
   const b = new THREE.Mesh(new THREE.BoxGeometry(s, s, s).translate(0, s / 2, 0), m); b.castShadow = b.receiveShadow = true; return b;
 }
 export function barrel(r = .35, h = .9) {
-  const P = new PX(24, 24), R = ramp(['#24140c', '#43281a', '#654028', '#7f5634']);
-  P.fill((x, y) => { const hoop = y === 3 || y === 4 || y === 19 || y === 20; if (hoop) return ramp(['#1a1a20', '#3a3a44', '#5a5a66'])(y % 2 ? .3 : .8, x, y); let v = .5 + (x % 4 === 0 ? -.25 : 0) + (h2(x >> 2, 0, 3) - .5) * .3; return R(v, x, y); });
-  const g = new THREE.CylinderGeometry(r * .92, r * .92, h, 12, 3); const pos = g.attributes.position;
+  const g = new THREE.CylinderGeometry(r * .92, r * .92, h, 24, 6); const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / h, k = 1 + .09 * (1 - 4 * y * y); pos.setX(i, pos.getX(i) * k); pos.setZ(i, pos.getZ(i) * k); }
   g.translate(0, h / 2, 0); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: texOf(P.done()), roughness: .9 })); m.castShadow = m.receiveShadow = true; return m;
+  const m = new THREE.Mesh(g, real('planks', { m: .8, grain: 'y', tint: '#b8a898' })); m.castShadow = m.receiveShadow = true; return m;
 }
 
 // —— Pixel flame: 4-frame atlas, billboard, emissive ——
