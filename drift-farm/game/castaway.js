@@ -155,7 +155,7 @@ export function makeCastaway() {
       st.prev.copy(P);
       const sp = stance ? Math.hypot(st.vel.x, st.vel.z) : 0;
       // —— 걸음: 발은 디딘 자리에 붙어 있고, 몸이 멀어지면 한 발씩 들어 앞으로 옮긴다 ——
-      const home = (i, o) => o.set((i ? -1 : 1) * (rig.hipX + .005), 0, 0);
+      const home = (i, o) => o.set((i ? -1 : 1) * (rig.hipX * (1 - .35 * st.gait * (1 - st.run)) + .005), 0, 0);   // 걸을 땐 발이 거의 한 줄 위를 지난다
       st.run += ((stance ? sm((sp - 1.7) / 1.1) : 0) - st.run) * damp(4, dt); const run = st.run;   // 빨라지면 뛰기: 땅에 닿는 시간이 짧고 두 발이 다 뜨는 순간이 생긴다
       const stride = (.6 + .6 * sp) * (1 - run) + (.52 + .5 * sp) * run, F = Math.max(sp / stride, .95), ST = .62 - .3 * run; let need = sp > .07;
       if (stance) for (const f of feet) if (!f.sw) { home(f.i, tv); if (Math.hypot(tv.x - f.p.x, tv.z - f.p.z) > .08 || Math.abs(wrap(f.yaw)) > .45) need = true; }
@@ -181,10 +181,10 @@ export function makeCastaway() {
     st.idle += (((mode === 'idle0' || mode === 'idle1' || mode === 'blink') && g < .2 ? 1 : 0) - st.idle) * damp(2, dt); const I = st.idle;
     // —— 자세 목표 ——
     const run = st.run; let lean = .015 + .05 * g + .16 * run, tw = 0, side = 0, pelY = 0, pelZ = .012 * g, headX = .02 * Math.sin(t * .7) * I, headY = (Math.sin(t * .31) * Math.sin(t * .17 + 1) * .9) * .55 * I;
-    const swing = s => (-Math.sin(ph + (s > 0 ? 0 : Math.PI) + .35) * .62 + .07) * g;
+    const swing = s => (-Math.sin(ph + (s > 0 ? 0 : Math.PI) + .35) * .48 + .06) * g;
     for (const [s, sd] of [['l', 1], ['r', -1]]) {   // 기본: 팔을 늘어뜨리고 걸을 땐 반대 발과 함께 흔든다
-      const sw = swing(sd) + .03 * I * Math.sin(t * .8 + sd), ln = .47 - .12 * Math.max(0, sw) * g;
-      T.hand[s].set(sd * (.235 + .01 * I), 1.338 - ln * Math.cos(sw) - .02 * R, .045 + ln * Math.sin(sw)); T.pole[s].set(sd * .45, 0, -1); T.gripW[s] = 0; T.curl[s] = .2;
+      const sw = swing(sd) + .03 * I * Math.sin(t * .8 + sd), ln = .47 - (.025 + .12 * Math.max(0, sw)) * g;
+      T.hand[s].set(sd * (.235 + .01 * I - .02 * g), 1.338 - ln * Math.cos(sw) - .02 * R, .045 + ln * Math.sin(sw)); T.pole[s].set(sd * .45, 0, -1); T.gripW[s] = 0; T.curl[s] = .2;
       if (run > .01) { const a = swing(sd) * 1.9; tv.set(sd * .2, 1.03 + .12 * Math.max(0, a) - .03 * Math.max(0, -a), .12 + .38 * a); T.hand[s].lerp(tv, run); T.pole[s].lerp(tv2.set(sd * .3, -.2, -1), run); T.curl[s] = .2 + .5 * run; }   // 뛸 땐 팔꿈치를 굽혀 크게 흔든다
     }
     if (isNet) {   // 그물 던지기: 오른팔(-x)을 뒤로 감았다가 앞위로 뿌리고, 왼팔은 균형을 잡는다
