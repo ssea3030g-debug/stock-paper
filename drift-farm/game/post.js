@@ -1,13 +1,16 @@
 // 마지막 단계: 물 비침 → 본 화면(HDR, 계단 제거) → 번짐 → 노출 → AgX 표 → 낟알. 톤매핑은 여기서 한 번만.
 import * as THREE from 'three';
 const VS = 'out vec2 q; void main(){ q=position.xy*.5+.5; gl_Position=vec4(position.xy,1.,1.); }';
-const DOWN = `precision highp float; in vec2 q; out vec4 o; uniform sampler2D tex; uniform vec2 px; uniform float first,uExp; vec3 g(float x,float y){ vec3 c=texture(tex,q+vec2(x,y)*px).rgb; if(first>.5){ c=clamp(c,vec3(0.),vec3(30.)); float l=max(c.r,max(c.g,c.b)); c*=smoothstep(.9,2.6,l*uExp)*.96+.04; c/=1.+l*.03; } return c; }
+const DOWN = `precision highp float; in vec2 q; out vec4 o; uniform sampler2D tex; uniform vec2 px; uniform float first,uExp; bool bad(vec3 c){ return any(equal(floatBitsToUint(c)&0x7f800000u,uvec3(0x7f800000u))); }
+vec3 g(float x,float y){ vec3 c=texture(tex,q+vec2(x,y)*px).rgb; if(bad(c))c=vec3(0.); if(first>.5){ c=clamp(c,vec3(0.),vec3(30.)); float l=max(c.r,max(c.g,c.b)); c*=smoothstep(.9,2.6,l*uExp)*.96+.04; c/=1.+l*.03; } return c; }
 void main(){ vec3 a=g(-2.,2.),b=g(0.,2.),c=g(2.,2.),d=g(-2.,0.),e=g(0.,0.),f=g(2.,0.),h=g(-2.,-2.),i=g(0.,-2.),j=g(2.,-2.),k=g(-1.,1.),l=g(1.,1.),m=g(-1.,-1.),n=g(1.,-1.); o=vec4(e*.125+(a+c+h+j)*.03125+(b+d+f+i)*.0625+(k+l+m+n)*.125,1.); }`;
 const UP = `precision highp float; in vec2 q; out vec4 o; uniform sampler2D tex; uniform vec2 px; void main(){ vec3 c=texture(tex,q).rgb*4.; c+=(texture(tex,q+vec2(px.x,0.)).rgb+texture(tex,q-vec2(px.x,0.)).rgb+texture(tex,q+vec2(0.,px.y)).rgb+texture(tex,q-vec2(0.,px.y)).rgb)*2.; c+=texture(tex,q+px).rgb+texture(tex,q-px).rgb+texture(tex,q+vec2(px.x,-px.y)).rgb+texture(tex,q+vec2(-px.x,px.y)).rgb; o=vec4(c/16.*.8,1.); }`;
 const FIN = `precision highp float; in vec2 q; out vec4 o; uniform sampler2D tex,bloom,lut; uniform float uTime,uExp,uBloom,uVig,uSat; uniform vec2 uRes;
+bool bad(vec3 c){ return any(equal(floatBitsToUint(c)&0x7f800000u,uvec3(0x7f800000u))); }
+vec3 pick(vec2 p){ vec3 c=texture(tex,p).rgb; if(!bad(c))return c; vec2 e=1.5/uRes; vec3 s=vec3(0.); float n=0.; for(int i=0;i<4;i++){ vec3 a=texture(tex,p+e*vec2(i<2?1.:-1.,(i&1)==0?1.:-1.)).rgb; if(!bad(a)){ s+=a; n+=1.; } } return s/max(n,1.); }
 vec3 agx(vec3 c){ vec3 t=clamp((log2(max(c,vec3(1e-7))/.18)+10.)/16.5,0.,1.); float b=t.b*31., b0=floor(b); vec2 uv=vec2((t.r*31.+.5)/1024.,(t.g*31.+.5)/32.); return mix(texture(lut,uv+vec2(b0/32.,0.)).rgb,texture(lut,uv+vec2(min(b0+1.,31.)/32.,0.)).rgb,b-b0); }
 float h(vec2 p){ vec3 a=fract(vec3(p.xyx)*.1031); a+=dot(a,a.yzx+33.33); return fract((a.x+a.y)*a.z); }
-void main(){ vec3 c=max(texture(tex,q).rgb,vec3(0.))+texture(bloom,q).rgb*uBloom; c*=uExp; float l=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(l),c,uSat),vec3(0.)); c=agx(c); vec2 p=q*2.-1.; c*=1.-uVig*pow(dot(p,p),1.3);
+void main(){ vec3 c=max(pick(q),vec3(0.))+texture(bloom,q).rgb*uBloom; c*=uExp; float l=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(l),c,uSat),vec3(0.)); c=agx(c); vec2 p=q*2.-1.; c*=1.-uVig*pow(dot(p,p),1.3);
   float g=h(q*uRes+fract(uTime*7.13)*191.)+h(q*uRes*.5+fract(uTime*3.7)*77.)-1.; c+=g*.016*(1.1-c); o=vec4(c,1.); }`;
 let LUT = null; const lut = () => { if (LUT) return LUT; const t = LUT = new THREE.Texture(); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.colorSpace = THREE.NoColorSpace; const im = new Image(); im.crossOrigin = 'anonymous'; t.userData.done = new Promise(r => { im.onload = () => { t.image = im; t.needsUpdate = true; r(); }; im.onerror = r; }); im.src = new URL('./tex/agx.png', import.meta.url).href; return t; };
 

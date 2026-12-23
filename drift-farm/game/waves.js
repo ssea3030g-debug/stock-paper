@@ -7,7 +7,9 @@ export const CASC = [
   { L: 3.1, rot: -.47, lo: 1.5, hi: 5.6, slope: .0160 },
   { L: .83, rot: 1.13, lo: 1.5, hi: 21, slope: .0190, p: .9 },
 ];
+// 타일에 넣지 않는 긴 너울 셋: 41m마다 같은 무늬가 되풀이되는 것을 깨고 바다 전체가 천천히 오르내리게 한다. [파장, 높이, 바람과의 각]
 export const CHOP = .95, WIND = Math.atan2(-.64, .76);
+export const SWELL = [[58, .085, .38], [87, .115, -.30], [131, .13, .12]].map(([L, a, r], i) => { const k = 2 * Math.PI / L, d = WIND + r; return { x: Math.cos(d) * k, z: Math.sin(d) * k, k, a, om: Math.sqrt(G * k), ph: i * 2.1 }; });
 function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 CASC.forEach((c, ci) => {
   const r = rng(77 + ci * 13), K = 2 * Math.PI / c.L, cand = [];
@@ -32,6 +34,7 @@ CASC.forEach((c, ci) => {
 function disp(x, z, t, k0, k1, o) {
   let h = 0, dx = 0, dz = 0;
   for (let i = 0; i < 2; i++) { const c = CASC[i], K = i ? k1 : k0, X = c.c * x + c.s * z, Z = -c.s * x + c.c * z; let lx = 0, lz = 0; for (const w of c.waves) { if (!w.a) continue; const th = w.kx * X + w.kz * Z - w.om * t + w.ph, a = w.a * K; h += a * Math.cos(th); const s = Math.sin(th) * a * CHOP / w.k; lx -= w.kx * s; lz -= w.kz * s; } dx += c.c * lx - c.s * lz; dz += c.s * lx + c.c * lz; }
+  for (const w of SWELL) h += w.a * k0 * Math.cos(w.x * x + w.z * z - (w.om * t) % (2 * Math.PI) + w.ph);
   o[0] = dx; o[1] = dz; return h;
 }
 const _d = [0, 0];

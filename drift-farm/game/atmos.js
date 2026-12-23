@@ -52,6 +52,7 @@ export function createAtmos({ scene, SKY, key, hemi, SEA, POST, stars, camera })
   fall.renderOrder = 8; scene.add(fall); SEA.hide.add(fall);
   const drops = rain(1500, [-26, -1, -26, 26, 20, 26], { speed: 24, len: .75, opacity: .3, seed: 13 }); drops.renderOrder = 8; drops.visible = false; scene.add(drops); SEA.hide.add(drops);
 
+  const _cd = new THREE.Vector3();
   function update(dt, force) {
     st.p += dt / DAY_SEC; if (st.p >= 1) { st.p -= 1; st.day++; } const p = st.p, pc = p > .92 ? p - 1 : p;      // pc: 해돋이 앞뒤로 이어지는 값
     // 계절: 대부분 머물다가 끝 5분의 1에서 다음 계절로 넘어간다
@@ -90,6 +91,8 @@ export function createAtmos({ scene, SKY, key, hemi, SEA, POST, stars, camera })
     // 바다
     const U = SEA.u, zs = ZN.sea; U.uBody.value.setRGB(..._b(1 + wNoon * .5, .0085 * zs.r * se.sea.r, .0205 * zs.g * se.sea.g, .0265 * zs.b * se.sea.b)); SKY.u.uHaze.value = Math.min(1, ss(.0055, .02, D)); SKY.u.uHazeK.value = mix(16, 3.2, ss(.008, .024, D)); U.uKeyC.value.copy(key.color).multiplyScalar(key.intensity); U.uFogD.value = D * .8; U.uRain.value = st.rain;
     POST.exposure = (wDawn * 1.0 + wNoon * 1.12 + wDusk * mix(1.0, 1.3, ss(.5, .57, p)) + wNight * 1.75) * mix(1, 1.5, gloom); POST.u.sat.value = mix(1.04 + wNoon * .08, .92, Math.max(gloom, wNight * .3)); st.exp = POST.exposure;
+    // 낮게 뜬 해를 마주 보면 눈이 조리개를 조이듯 노출을 낮춘다
+    camera.getWorldDirection(_cd); { const h = Math.hypot(_cd.x, _cd.z) * Math.hypot(sun.x, sun.z) || 1, f = isSun ? ss(.35, .98, (_cd.x * sun.x + _cd.z * sun.z) / h) * (wDusk + wDawn * .7) * clear : 0; POST.exposure = st.exp *= 1 - .30 * f; }
     stars.material.uniforms.k.value = wNight * wNight * (1 - g) * (1 - cl * .6) * .9;
     drops.visible = st.rain > .02; drops.material.opacity = .30 * st.rain; drops.material.color.setRGB(st.amb * 1.1, st.amb * 1.2, st.amb * 1.35);
     fall.visible = se.fall.amt > .01;

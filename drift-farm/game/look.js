@@ -46,6 +46,10 @@ if (!SC.__look) {
   SC.fog_fragment = `#ifdef USE_FOG
  { vec4 fg = seaFog(vFogV); gl_FragColor.rgb = mix(gl_FragColor.rgb, fg.rgb, fg.a); }
 #endif`;
+  // 휴대폰 그래픽 칩에서는 0으로 나눈 법선 같은 것이 '숫자 아님'이 되고, 번짐과 물 비침을 거치며 하얀 얼룩으로 커진다. 모든 재질의 끝에서 걸러 낸다
+  SC.opaque_fragment += `
+ { uvec4 lkB = floatBitsToUint(gl_FragColor) & 0x7f800000u; if (any(equal(lkB, uvec4(0x7f800000u)))) gl_FragColor = vec4(0., 0., 0., 1.); gl_FragColor.rgb = clamp(gl_FragColor.rgb, vec3(0.), vec3(24.)); }
+`;
   // 젖음·눈·물가: 표준 재질만. 끄려면 material.defines.NO_WEATHER = 1
   SC.lights_physical_pars_fragment = `#ifndef LK_DECL
  #define LK_DECL

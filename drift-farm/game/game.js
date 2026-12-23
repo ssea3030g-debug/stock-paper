@@ -13,6 +13,7 @@ import { W as WRLD, initWorld, loadSave, save, createWall, zoneIdx, zoneBlend, l
 import { createAtmos } from './atmos.js';
 import { createSites, siteIcon } from './sites.js';
 import { createShip, ITEMS as SHIP_ITEMS, HULLS } from './ship.js';
+import { SM, regrain as shipRegrain, swapIn as shipSwap, fitBox as shipFit, holderOf as shipHolder, only as shipOnly, cloneHeld as shipClone } from './shipmat.js';
 { const sv = loadSave(new URLSearchParams(location.search).get('seed')); initWorld(sv.seed, sv.lit); save(); }   // the fixed sea of this world
 import { createIntro, loadShip } from './intro.js';
 import { createProg } from './prog.js';
@@ -53,26 +54,11 @@ const ATM = createAtmos({ scene, SKY, key, hemi, SEA, POST, stars: starsM, camer
 
 // —— The raft ——
 const raft = new THREE.Group(); raft.rotation.order = 'YXZ'; scene.add(raft);
-const deckPal = [['#2a2228', '#433a3c', '#5e5450', '#7a6e66', '#958a7c'], ['#2a1c18', '#46302a', '#64483a', '#82624a', '#9c7c5a'], ['#3a2416', '#5c3c22', '#7e5830', '#a27a44', '#c09a5c']];
-const deckM = deckPal.map((cols, i) => mat(woodPlanks(24, 24, { seed: 10 + i, pw: 6, cols })));
-const barkP = new PX(48, 24), BR = ramp(['#160e0a', '#2a1a10', '#3e2a18', '#563a22'], .3);
-barkP.fill((x, y) => BR(.45 + (h2(x >> 2, y, 9) - .5) * .5 - (y % 6 === 0 ? .2 : 0), x, y));
-const logM = new THREE.MeshStandardMaterial({ map: texOf(barkP.done()), roughness: 1 });
-const capP = new PX(16, 16), CR = ramp(['#5a3e24', '#8a6638', '#b8925a', '#d8b47c'], .3);
-capP.fill((x, y) => { const r = Math.hypot(x - 7.5, y - 7.5); return r > 7.6 ? CR(.05, x, y) : CR(.55 + .3 * Math.sin(r * 1.6), x, y); });
-const capM = new THREE.MeshStandardMaterial({ map: texOf(capP.done()), roughness: 1 });
-const ropeM = new THREE.MeshStandardMaterial({ color: '#a8875a', roughness: 1 });
-const sproutP = new PX(10, 12), GR = ramp(['#14361c', '#22562a', '#3a8038', '#6cb04a', '#a6d86a'], .22);
-sproutP.line(5, 11, 5, 5, GR(.3, 0, 0)); sproutP.ellipse(3, 5, 2.6, 1.6, (x, y, dx) => GR(.7 - dx * .2, x, y)); sproutP.ellipse(7.2, 3.5, 2.6, 1.6, (x, y, dx) => GR(.85 - dx * .2, x, y)); sproutP.outline(.3);
-const sproutT = texOf(sproutP.done());
+const deckM = SM.deck, logM = SM.log, capM = SM.cap, ropeM = SM.rope;   // 배 재질: shipmat.js(사진 질감)
 const lampL = new THREE.PointLight('#ffa850', 6, 10, 1.8); scene.add(lampL);
-const hero = makeCastaway(); scene.add(hero.root);
-// —— Sail cloth and pennant (the masts themselves are fittings: ship.js) ——
-const sailP = new PX(36, 40), SC = ramp(['#8a7c68', '#b8a88c', '#dccdb0', '#f2e6cc'], .3), SR = ramp(['#5c1418', '#8e2226', '#b4342e'], .3);
-sailP.fill((x, y) => { const stripe = y > 15 && y < 22, patch = x > 4 && x < 13 && y > 26 && y < 35, v = .6 + (h2(x >> 2, y >> 2, 6) - .5) * .25 - (x % 9 === 0 ? .15 : 0);
-  if (patch && (x === 5 || x === 12 || y === 27 || y === 34) && (x + y) % 2) return hex('#4a3a2a'); return stripe ? SR(v, x, y) : patch ? SC(v - .25, x, y) : SC(v, x, y); });
-sailP.rect(0, 0, 36, 1, hex('#5a4a3a')); sailP.rect(0, 39, 36, 1, hex('#5a4a3a'));
-const penP = new PX(16, 4); penP.fill((x, y) => (y === 0 || y === 3) && x > 10 - y ? null : hex(x < 5 ? '#f2e6cc' : '#b4342e'));
+const hero = makeCastaway(); scene.add(hero.root); window.__hero = hero;
+// 노를 저을 때 손이 쥘 노 손잡이(월드 자리)와 노가 뻗은 쪽(날 방향)
+hero.grips = (sd, p, dir) => { const w = ship.rowOars.find(o => o.userData.sd === sd); if (!w || !w.visible) return false; const g = w.children[0]; g.updateWorldMatrix(true, false); g.localToWorld(p.set(-.95, 0, 0)); g.localToWorld(dir.set(.2, 0, 0)).sub(p).normalize(); return true; };
 // water washing over the deck: thin film that creeps in from one side, sometimes all the way to the middle, and leaves wet planks behind
 const washU = { t: { value: 0 }, lvl: { value: 0 }, dir: { value: new THREE.Vector2(0, 1) }, lap: { value: .1 }, wet: { value: 0 }, hs: { value: new THREE.Vector2(1.5, 1.5) }, };
 // 갑판 위 물
@@ -90,8 +76,8 @@ const wash = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 3.1).rotateX(-Math.PI /
       float inS = smoothstep(reach + .03, reach - .06, eS) * step(.02, lvl), inA = smoothstep(edge + .03, edge - .05, eA) * smoothstep(.42, .62, n(p * 3. + t * .5)), water = max(inS, inA);
       float front = smoothstep(reach - .16, reach - .02, eS) * inS, wetM = smoothstep(wet + nz * .5 + .08, wet + nz * .5 - .10, eS) * step(.02, wet);
       vec2 e = vec2(.02, 0.); float h0 = hgt(p); vec2 g = vec2(hgt(p + e) - h0, hgt(p + e.yx) - h0) / .02 * .018 * (.4 + water);
-      vec3 N = normalize(vM * vec3(-g.x, 1., -g.y)), V = normalize(cameraPosition - vW), R = reflect(-V, N); R.y = abs(R.y); float cv = max(dot(N, V), 0.), F = .02 + .98 * pow(1. - cv, 5.);
-      vec3 sky = textureLod(uEnv, R, 1.5).rgb, E = textureLod(uEnv, vec3(0., 1., 0.), 6.).rgb; vec3 L = normalize(vec3(uLk[1].x, max(uLk[1].y, .03), uLk[1].z)), H = normalize(L + V); float nh = max(dot(N, H), 0.), sp = 1. / max(1. - nh * nh * .998, .002); vec3 spec = min(uKeyC * F * sp * sp * .0025, vec3(6.));
+      vec3 N = normalize(vM * vec3(-g.x, 1., -g.y)), V = normalize(cameraPosition - vW), R = reflect(-V, N); R.y = abs(R.y); float cv = max(dot(N, V), 0.), F = .02 + .98 * pow(clamp(1. - cv, 0., 1.), 5.);
+      vec3 sky = min(textureLod(uEnv, R, 2.5).rgb, vec3(2.5)), E = textureLod(uEnv, vec3(0., 1., 0.), 6.).rgb; vec3 L = normalize(vec3(uLk[1].x, max(uLk[1].y, .03), uLk[1].z)), H = normalize(L + V); float nh = max(dot(N, H), 0.), sp = 1. / max(1. - nh * nh * .998, .002); vec3 spec = min(uKeyC * F * sp * sp * .0025, vec3(6.));
       float a = water * .30, k = max(water, wetM * .55); vec3 c = E * vec3(.03, .055, .06) * a; a = max(a, wetM * .34); a = clamp(a + F * k, 0., 1.); c += (sky * F + spec) * k;                  // 물빛 + 비친 하늘
       float lace = 1. - min(abs(n(p * 9. + t * .6) * .6 + n(p * 21. - t) * .4 - .5) * 6., 1.), fo = clamp(front * 1.1 * (.35 + lace) + water * lace * .22, 0., .85); vec3 fc = E * .62 + uKeyC * max(uLk[1].y, .08) * .2;
       c = mix(c, fc, fo); a = mix(a, 1., fo); if (a < .004) discard; gl_FragColor = vec4(c, a); }`,
@@ -99,16 +85,16 @@ const wash = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 3.1).rotateX(-Math.PI /
 wash.position.y = .128; wash.renderOrder = 2; raft.add(wash); SEA.hide.add(wash);
 const W = { lvl: 0, wet: 0, t0: -99, peak: 0, ang: 0, next: 4 };
 // —— the ship: hull + deck grid + fittings placed freely (ship.js) ——
-const ship = createShip({ raft, deckM, logM, capM, ropeM, sailTex: texOf(sailP.done()), penTex: texOf(penP.done()), sproutT }); window.__ship = ship; scene.add(ship.spot, ship.spotT);
+const ship = createShip({ raft }); window.__ship = ship; scene.add(ship.spot, ship.spotT);
 const raftRect = () => ship.rect(), oar = ship.oar, rowOars = ship.rowOars;
 ship.onRebuild = () => { const rr = raftRect(); wash.geometry.dispose(); wash.geometry = new THREE.PlaneGeometry(rr.hw * 2 + .1, rr.hd * 2 + .1).rotateX(-Math.PI / 2); wash.position.set(rr.cx, .128 + ship.deckY(), rr.cz); washU.hs.value.set(rr.hw, rr.hd); };
 ship.onRebuild();
 
 // —— Shared props for the stream ——
-const proto = {
-  plank: box(1, .07, .22, deckM[1]),
-  crate: crate(.55),
-  barrel: barrel(.22, .55),
+const proto = {   // 떠다니는 판자·상자·통: 사진 질감 판자와 실사 모델(오기 전에는 단순한 모양)
+  plank: shipRegrain(box(1.1, .06, .2, SM.deck[2])),
+  crate: shipSwap(shipRegrain(shipHolder(box(.55, .55, .55, SM.deck[0]))), 'wooden_crate_01', m => shipFit(m, .62)),
+  barrel: shipSwap(shipRegrain(shipHolder(box(.4, .55, .4, SM.beam))), 'wooden_barrels_01', m => { shipFit(shipOnly(m, 'wooden_barrels_01_barrel02'), 0, { h: .62 }); }),
 };
 const NAMES = { plank: '판자', crate: '상자', barrel: '통' };
 const rockM = mat(rock(64, 64, { seed: 7, cols: ['#120e1c', '#1e1a2c', '#2c263e', '#3c3452', '#4e4466'] }));
@@ -122,6 +108,17 @@ const lhP = new PX(32, 64), Wr = ramp(['#7d7a80', '#a9a5a8', '#d0ccc6', '#ece8de
 lhP.fill((x, y) => { const band = Math.floor(y / 16) % 2 === 1, v = .55 + (h2(x >> 1, y >> 1, 2) - .5) * .2; return band ? Rr(v, x, y) : Wr(v, x, y); });
 const lhM = new THREE.MeshStandardMaterial({ map: texOf(lhP.done()), roughness: .9 });
 
+// —— 주울 것 발광: 바닥·바다의 줍는 물건에 따뜻한 빛 번짐 ——
+const GLOWC = { plank: '255,214,130', crate: '255,206,120', barrel: '255,200,115', coconut: '255,232,150', wood: '255,190,110', stone: '190,225,255', fiber: '200,255,170' };
+const glowTex = {}, glowMat = {};
+function glowSprite(kind, size) {
+  const c = GLOWC[kind] || '255,220,140';
+  if (!glowMat[c]) { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    for (let k = 0; k <= 12; k++) { const u = k / 12, a = Math.pow(Math.max(0, 1 - u), 3.2); gr.addColorStop(u, 'rgba(' + (k < 2 ? '255,255,255' : c) + ',' + (a * (k < 2 ? 1 : .9)).toFixed(3) + ')'); } x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+    const tx = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) tx.colorSpace = THREE.SRGBColorSpace;
+    glowMat[c] = new THREE.SpriteMaterial({ map: tx, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 1 }); }
+  const sp = new THREE.Sprite(glowMat[c]); sp.scale.setScalar(size); sp.userData.gs = size; sp.renderOrder = 5; sp.raycast = () => {}; return sp; }
+function glowPulse(it, t, k) { const sp = it.gl; if (!sp) return; const p = .8 + .2 * Math.sin(t * 2.6 + (it.ph || it.x * 3.1 + it.z)); sp.scale.setScalar(sp.userData.gs * p * k); }
 // —— Chunk streaming ——
 const CH = 80, RANGE = 2, chunks = new Map(), picked = new Set(), items = [], islets = [], gathers = [], solids = [], buildQ = [];
 function buildChunk(cx, cz) {
@@ -130,7 +127,7 @@ function buildChunk(cx, cz) {
   const I = isleAt(cx, cz);
   if (I) { const B = buildIsle(I); g.add(B.g); if (B.lh) { g.add(B.lh.bm); if (I.big) setLit(B.lh, WRLD.lit.has(I.big - 1)); } B.g.position.y = I.lift || 0; if (B.lh) B.lh.p.y = B.lh.p0y + (I.lift || 0); isl.push({ x: I.x, z: I.z, r: I.R, lh: B.lh, I, palms: B.palms, g: B.g }); sol.push(...B.solids);
     B.palms.forEach((pl, k) => { if (!felled.has('p' + I.cx + ',' + I.cz + ',' + k)) return; pl.visible = false; const wx = I.x + pl.position.x, wz = I.z + pl.position.z, j = sol.findIndex(o => o.r === .35 && Math.abs(o.x - wx) < .01 && Math.abs(o.z - wz) < .01); if (j >= 0) sol.splice(j, 1); });
-    B.gather.forEach((it, k) => { it.id = 'g' + cx + ',' + cz + ',' + k; it.alive = !picked.has(it.id); it.m.visible = it.alive; gl.push(it); }); }
+    B.gather.forEach((it, k) => { it.id = 'g' + cx + ',' + cz + ',' + k; it.alive = !picked.has(it.id); it.m.visible = it.alive; { const sc = it.m.scale.x || 1; it.gl = glowSprite(it.kind, 1.7 / sc); it.gl.position.set(0, .4 / sc, 0); it.m.add(it.gl); } gl.push(it); }); }
   const n = 4 + Math.floor(h2(cx, cz, 21) * 4), start = cx === 0 && cz === 0;
   const near = [[5.5, -3], [-6, -8], [9, -12], [-3, -16]];
   for (let i = 0; i < n + (start ? near.length : 0); i++) {
@@ -139,8 +136,9 @@ function buildChunk(cx, cz) {
     if (i >= n) { x = near[i - n][0]; z = near[i - n][1]; }
     if (groundAt(x, z).h > -1.4) continue;
     const r = h2(i, seed, 24), type = r < .55 ? 'plank' : r < .82 ? 'crate' : 'barrel';
-    const m = proto[type].clone(); m.position.set(x, 0, z); g.add(m);
-    list.push({ id, type, m, x, z, ph: h2(i, seed, 25) * 6, alive: true });
+    const m = shipClone(proto[type]); m.position.set(x, 0, z); g.add(m);
+    const gls = glowSprite(type, type === 'plank' ? 2.8 : 2.3); gls.position.y = .55; m.add(gls);
+    list.push({ id, type, m, x, z, ph: h2(i, seed, 25) * 6, alive: true, gl: gls });
   }
   scene.add(g);
   return { g, list, isl, gl, sol };
@@ -157,7 +155,7 @@ function stream(now) {
   // nearest first
   buildQ.sort((a, b) => { const [ax, az] = a.split(':').map(Number), [bx, bz] = b.split(':').map(Number); return Math.hypot(ax - ccx, az - ccz) - Math.hypot(bx - ccx, bz - ccz); });
   for (let i = buildQ.length - 1; i >= 0; i--) if (!want.has(buildQ[i])) buildQ.splice(i, 1);
-  for (const [k, c] of chunks) if (!want.has(k)) { scene.remove(c.g); c.g.traverse(o => { if (o.geometry && !Object.values(proto).some(p => p.geometry === o.geometry)) o.geometry.dispose(); if (o.material) groundMats.delete(o.material); if (o.material && o.material.map && o.isMesh && o.material.userData.own) o.material.map.dispose(); }); chunks.delete(k); }
+  for (const [k, c] of chunks) if (!want.has(k)) { scene.remove(c.g); c.g.traverse(o => { if (o.geometry && !o.userData.keepGeo && !Object.values(proto).some(p => p.geometry === o.geometry)) o.geometry.dispose(); if (o.material) groundMats.delete(o.material); if (o.material && o.material.map && o.isMesh && o.material.userData.own) o.material.map.dispose(); }); chunks.delete(k); }
   refreshLists();
 }
 
@@ -753,7 +751,7 @@ function frame(now) {
   { const rigYaw = Math.max(-.5, Math.min(.5, Math.atan2(Math.sin(wa - S.hd), Math.cos(wa - S.hd)) * .3 + S.turn * .6)); ship.updateRigs(t, mode, sp, rigYaw, wa - S.hd); }
   oar.visible = mode > .3 && !ship.helm; oar.rotation.y = Math.max(-.5, Math.min(.5, S.turn * 1.4)) + Math.sin(t * 1.3) * .04;
   if (ship.helm) ship.helm.tiller.rotation.y = Math.max(-.6, Math.min(.6, -S.turn * 1.6)) + Math.sin(t * 1.1) * .03;
-  if (VIEW.fp && !(SV && SV.ph !== 'up')) { const hp = hero.root.position, ey = hp.y + 1.42 - .6 * hero.sit, cp = Math.cos(VIEW.pitch);
+  if (VIEW.fp && !(SV && SV.ph !== 'up')) { const hp = hero.root.position, ey = hp.y + 1.62 - .8 * hero.sit, cp = Math.cos(VIEW.pitch);
     camera.position.set(hp.x, ey, hp.z); camera.lookAt(hp.x - Math.sin(YAW.a) * cp, ey + Math.sin(VIEW.pitch), hp.z - Math.cos(YAW.a) * cp);
     const fv = Math.max(22, Math.min(95, 70 / VIEW.zoom)); if (Math.abs(camera.fov - fv) > .05) { camera.fov = fv; camera.updateProjectionMatrix(); } }
   // 꾸미기: 고물 쪽 높은 곳에서 갑판을 내려다본다(이물이 화면 위). 아래 패널에 가리지 않게 화면을 위로 민다
@@ -778,7 +776,7 @@ function frame(now) {
   const om = ss01(mode), seat = ship.seat(), stand = ship.stand() || seat; _v.set(seat.x + (stand.x - seat.x) * om, .04, seat.z + (stand.z - seat.z) * om).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.hd);   // 표류: 가운데 빈자리에 앉기 · 항해: 돛대 옆에 서기
   for (const w of rowOars) { w.position.z = w.userData.post.position.z = seat.z + .3; }
   if (onFoot && F.swim && F.walk > .3 && Math.floor(t * 6) !== Math.floor((t - dt) * 6)) { const i = wake.i++ % 80; wake.x[i] = F.x; wake.z[i] = F.z; wake.b[i] = t; }
-  if (onFoot) { const onR = onRaftAt(F.x, F.z); F.y = SV && SV.top ? SV.y : onR ? raft.position.y + .08 + ship.deckY() : F.swim ? -.78 + Math.sin(t * 2.2) * .05 + SEA.heightAt(F.x, F.z, t) : Math.max(groundAt(F.x, F.z).h, -.62); /* swimming: only head and shoulders above water */ hero.root.position.set(F.x, F.y + (F.walk > .3 ? Math.abs(Math.sin(t * 9)) * .04 : 0), F.z); }
+  if (onFoot) { const onR = onRaftAt(F.x, F.z); F.y = SV && SV.top ? SV.y : onR ? raft.position.y + .08 + ship.deckY() : F.swim ? -.78 + Math.sin(t * 2.2) * .05 + SEA.heightAt(F.x, F.z, t) : Math.max(groundAt(F.x, F.z).h, -.62); /* swimming: only head and shoulders above water */ hero.root.position.set(F.x, F.y, F.z); }
   else { const lz = _v.x * swF + _v.z * swC, lx = _v.x * swC - _v.z * swF; hero.root.position.set(S.x + _v.x, -.06 + bob + .04 + ship.deckY() - lz * Math.tan(S.wp) + lx * Math.tan(S.wr), S.z + _v.z); F.x = hero.root.position.x; F.z = hero.root.position.z; }
   const nt = clock - N.t0;
   let f = onFoot && F.walk > .3 ? (Math.floor(t * 9) % 2 ? 'idle1' : 'idle0') : sp > 1 ? (Math.floor(t * 4) % 2 ? 'idle1' : 'idle0') : (Math.floor(t * 1.6) % 2 ? 'idle1' : 'idle0');
@@ -807,6 +805,7 @@ function frame(now) {
     it.m.rotation.set(Math.sin(t * 1.3 + it.ph) * .1, it.ph + t * .05, Math.cos(t * 1.7 + it.ph) * .08);
     const d = Math.hypot(it.m.position.x - hero.root.position.x, it.m.position.z - hero.root.position.z); if (d < nd && (!onFoot || onRaftAt(F.x, F.z))) { nd = d; nearest = it; }
   }
+  for (const it of items) if (it.alive) glowPulse(it, t, 1); for (const it of gathers) if (it.alive) glowPulse(it, t, 1);
   for (const c of chunks.values()) for (const it of c.list) if (it.face) it.face.lookAt(camera.position.x, it.face.position.y, camera.position.z);
   marker.visible = !!nearest && N.st === 'idle';
   if (nearest) marker.position.set(nearest.m.position.x, 1.1 + Math.abs(Math.sin(t * 4)) * .25, nearest.m.position.z);
