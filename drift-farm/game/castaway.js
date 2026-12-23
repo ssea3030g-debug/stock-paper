@@ -22,6 +22,37 @@ for (const [k, p] of Object.entries(DATA.parts)) {
   g.setAttribute('uv', new THREE.BufferAttribute(view(p.uv), 2)); g.setAttribute('skinIndex', new THREE.BufferAttribute(view(p.si), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(view(p.sw), 4, true));
   if (p.zone) g.setAttribute('zone', new THREE.BufferAttribute(view(p.zone), 1)); g.setIndex(new THREE.BufferAttribute(view(p.idx), 1)); g.boundingSphere = new THREE.Sphere(V(0, .9, 0), 1.2); GEO[k] = g;
 }
+// —— 애니풍 눈(사용자 요청 2026-12-23): 눈 둘레를 돋보기처럼 키워 눈매를 크고 둥글게 ——
+// 눈알마다 가운데를 구해, 그 둘레의 살·속눈썹·눈썹·눈알을 앞에서 본 평면(x, y)으로 밀어낸다(가운데일수록 많이, 세로를 더).
+{
+  const ep = GEO.eyes.attributes.position, C = [V(), V()], n = [0, 0];
+  for (let i = 0; i < ep.count; i++) { const s = ep.getX(i) > 0 ? 0 : 1; C[s].x += ep.getX(i); C[s].y += ep.getY(i); C[s].z += ep.getZ(i); n[s]++; }
+  C.forEach((c, s) => c.divideScalar(n[s] || 1));
+  const AX = .7, AY = 1.3, R = .023, RZ = .045;
+  for (const k of ['body', 'eyes', 'lash', 'brow']) { const p = GEO[k]?.attributes.position; if (!p) continue;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), c = C[x > 0 ? 0 : 1], dx = x - c.x, dy = p.getY(i) - c.y, dz = p.getZ(i) - c.z;
+      const w = Math.exp(-(dx * dx + dy * dy) / (R * R) - (dz * dz) / (RZ * RZ)); if (w < 1e-3) continue;
+      p.setXY(i, c.x + dx * (1 + AX * w), c.y + dy * (1 + AY * w)); } }
+}
+// 눈 질감: 크고 진한 홍채(위는 짙고 아래로 갈수록 호박색), 굵은 테, 큰 동공, 흰 반짝이 둘(스스로 빛남)
+function animeEye() {
+  const N = 512, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }, cv = mk(), em = mk(), g = cv.getContext('2d'), e = em.getContext('2d');
+  g.fillStyle = '#d9d2cc'; g.fillRect(0, 0, N, N); e.fillStyle = '#000'; e.fillRect(0, 0, N, N);
+  g.fillStyle = '#b8c8ff'; g.beginPath(); g.arc(.935 * N, .935 * N, .06 * N, 0, 7); g.fill();   // 각막 자리 표시(셰이더가 버림)
+  for (const [u, v] of [[.29, .70], [.70, .29]]) {
+    const X = u * N, Y = v * N, ri = .175 * N;
+    let gr = g.createRadialGradient(X, Y, ri, X, Y, .3 * N); gr.addColorStop(0, '#f1ece6'); gr.addColorStop(1, '#b9aea6'); g.fillStyle = gr; g.beginPath(); g.arc(X, Y, .3 * N, 0, 7); g.fill();
+    g.save(); g.beginPath(); g.arc(X, Y, ri, 0, 7); g.clip();
+    gr = g.createLinearGradient(X, Y - ri, X, Y + ri); gr.addColorStop(0, '#120804'); gr.addColorStop(.45, '#3e1d0c'); gr.addColorStop(.8, '#9a5622'); gr.addColorStop(1, '#d89a48'); g.fillStyle = gr; g.fillRect(X - ri, Y - ri, 2 * ri, 2 * ri);
+    for (let a = 0; a < 48; a++) { const t = a / 48 * Math.PI * 2; g.strokeStyle = `rgba(${a % 2 ? '255,190,110' : '30,12,4'},.18)`; g.lineWidth = 2; g.beginPath(); g.moveTo(X + Math.cos(t) * ri * .45, Y + Math.sin(t) * ri * .45); g.lineTo(X + Math.cos(t) * ri * .95, Y + Math.sin(t) * ri * .95); g.stroke(); }
+    gr = g.createLinearGradient(X, Y - ri, X, Y); gr.addColorStop(0, 'rgba(0,0,0,.65)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(X - ri, Y - ri, 2 * ri, ri);   // 윗눈꺼풀 그늘
+    g.fillStyle = '#070302'; g.beginPath(); g.ellipse(X, Y, .07 * N, .08 * N, 0, 0, 7); g.fill();
+    g.restore(); g.strokeStyle = '#0c0503'; g.lineWidth = .018 * N; g.beginPath(); g.arc(X, Y, ri - .008 * N, 0, 7); g.stroke();
+    for (const [ox, oy, r] of [[-.065, -.06, .045], [.06, .055, .02]]) for (const c of [g, e]) { c.fillStyle = '#fff'; c.beginPath(); c.ellipse(X + ox * N, Y + oy * N, r * N, r * N * 1.15, 0, 0, 7); c.fill(); }
+  }
+  const T = c => { const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+  return { map: T(cv), emissiveMap: T(em) };
+}
 // —— 질감 ——
 const TL = new THREE.TextureLoader(), TEX = {};
 const tex = (n, srgb = true) => { if (TEX[n]) return TEX[n]; const t = TL.load(new URL('tex/hero_' + n + '.webp', BASE).href); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; return TEX[n] = t; };
@@ -56,7 +87,7 @@ function materials(U) {
     cloth: S({ map: tex('cloth_d'), normalMap: tex('cloth_n', false), normalScale: new THREE.Vector2(1.2, 1.2), roughness: .9, side: THREE.DoubleSide }, { cloth: 1 }),
     shoes: S({ map: tex('shoes_d'), normalMap: tex('shoes_n', false), color: lin(.55, .5, .48), roughness: .6 }),
     hair: S({ map: tex('hair_d'), color: lin(.22, .18, .16), roughness: .75, ...cut }),
-    eyes: S({ map: tex('eyes_d'), roughness: .08 }, { eye: 1 }),
+    eyes: S({ ...animeEye(), emissive: lin(1, 1, 1), emissiveIntensity: 1.2, roughness: .08 }, { eye: 1 }),
     brow: S({ map: tex('brow_d'), roughness: .8, ...cut }), lash: S({ map: tex('lash_d'), roughness: .8, ...cut }),
     hat: S({ map: tex('straw_d'), normalMap: tex('straw_n', false), normalScale: new THREE.Vector2(1.3, 1.3), roughness: .75, side: THREE.DoubleSide }),
     band: S({ map: tex('weave_d'), normalMap: tex('weave_n', false), color: lin(.05, .032, .022), roughness: .7 }),
@@ -126,13 +157,13 @@ export function makeCastaway() {
       // —— 걸음: 발은 디딘 자리에 붙어 있고, 몸이 멀어지면 한 발씩 들어 앞으로 옮긴다 ——
       const home = (i, o) => o.set((i ? -1 : 1) * (rig.hipX + .005), 0, 0);
       st.run += ((stance ? sm((sp - 1.7) / 1.1) : 0) - st.run) * damp(4, dt); const run = st.run;   // 빨라지면 뛰기: 땅에 닿는 시간이 짧고 두 발이 다 뜨는 순간이 생긴다
-      const stride = .52 + .5 * sp, F = Math.max(sp / stride, .95), ST = .62 - .3 * run; let need = sp > .07;
+      const stride = (.6 + .6 * sp) * (1 - run) + (.52 + .5 * sp) * run, F = Math.max(sp / stride, .95), ST = .62 - .3 * run; let need = sp > .07;
       if (stance) for (const f of feet) if (!f.sw) { home(f.i, tv); if (Math.hypot(tv.x - f.p.x, tv.z - f.p.z) > .08 || Math.abs(wrap(f.yaw)) > .45) need = true; }
       const any = feet.some(f => f.sw); if (stance && (need || any)) st.phase = (st.phase + F * dt) % 1; st.gait += ((stance && need ? clamp(sp / 1.1, .25, 1) : 0) - st.gait) * damp(6, dt);
       if (stance) for (const f of feet) {
         const ph = (st.phase + f.i * .5) % 1;
         if (ph >= ST && !f.sw && need) { f.sw = true; f.from.copy(f.p); f.fy = f.yaw; f.p0 = f.pitch; }
-        if (f.sw) { let s = (ph - ST) / (1 - ST); if (ph < ST) s = 1; home(f.i, tv); const rem = (1 - Math.min(s, 1)) * (1 - ST) / F, lead = need ? rem + ST * .5 / F : 0; tv.x += st.vel.x * lead; tv.z += st.vel.z * lead; const q = sm(s); f.p.lerpVectors(f.from, tv, q); f.yaw = f.fy + wrap(-f.fy) * q; const am = clamp(.35 + sp, .35, 1); f.y = Math.max(0, Math.sin(Math.PI * Math.min(1, s * 1.05)) * (.085 * am + .17 * run)); f.pitch = f.p0 * (1 - sm(s * 2.2)) + (-.30 * sm((s - .45) / .5)) * clamp(sp, 0, 1); if (s >= 1) { f.sw = false; f.y = 0; } }
+        if (f.sw) { let s = (ph - ST) / (1 - ST); if (ph < ST) s = 1; home(f.i, tv); const rem = (1 - Math.min(s, 1)) * (1 - ST) / F, lead = need ? rem + ST * .5 / F : 0; tv.x += st.vel.x * lead; tv.z += st.vel.z * lead; const q = sm(s); f.p.lerpVectors(f.from, tv, q); f.yaw = f.fy + wrap(-f.fy) * q; const am = clamp(.35 + sp, .35, 1); f.y = Math.max(0, Math.sin(Math.PI * Math.pow(Math.min(1, s * 1.05), .7)) * (.1 * am + .15 * run)); f.pitch = f.p0 * (1 - sm(s * 2.2)) + (-.30 * sm((s - .45) / .5)) * clamp(sp, 0, 1); if (s >= 1) { f.sw = false; f.y = 0; } }
         else { const late = need ? sm((ph - .36) / .26) * clamp(sp * .95, 0, 1) : 0; f.pitch += (late * .85 - f.pitch) * damp(f.pitch < 0 ? 22 : 16, dt); f.y += (0 - f.y) * damp(25, dt); }
       } else for (const f of feet) { home(f.i, tv); f.p.lerp(tv, damp(8, dt)); f.yaw *= 1 - damp(8, dt); f.sw = false; f.y = 0; f.pitch *= 1 - damp(8, dt); }
       pose(dt, t, sp, mode);
@@ -150,9 +181,9 @@ export function makeCastaway() {
     st.idle += (((mode === 'idle0' || mode === 'idle1' || mode === 'blink') && g < .2 ? 1 : 0) - st.idle) * damp(2, dt); const I = st.idle;
     // —— 자세 목표 ——
     const run = st.run; let lean = .015 + .05 * g + .16 * run, tw = 0, side = 0, pelY = 0, pelZ = .012 * g, headX = .02 * Math.sin(t * .7) * I, headY = (Math.sin(t * .31) * Math.sin(t * .17 + 1) * .9) * .55 * I;
-    const swing = s => -Math.sin(ph + (s > 0 ? 0 : Math.PI) + .35) * .42 * g;
+    const swing = s => (-Math.sin(ph + (s > 0 ? 0 : Math.PI) + .35) * .62 + .07) * g;
     for (const [s, sd] of [['l', 1], ['r', -1]]) {   // 기본: 팔을 늘어뜨리고 걸을 땐 반대 발과 함께 흔든다
-      const sw = swing(sd) + .03 * I * Math.sin(t * .8 + sd), ln = .47 - .02 * Math.max(0, sw) * 2 * g;
+      const sw = swing(sd) + .03 * I * Math.sin(t * .8 + sd), ln = .47 - .12 * Math.max(0, sw) * g;
       T.hand[s].set(sd * (.235 + .01 * I), 1.338 - ln * Math.cos(sw) - .02 * R, .045 + ln * Math.sin(sw)); T.pole[s].set(sd * .45, 0, -1); T.gripW[s] = 0; T.curl[s] = .2;
       if (run > .01) { const a = swing(sd) * 1.9; tv.set(sd * .2, 1.03 + .12 * Math.max(0, a) - .03 * Math.max(0, -a), .12 + .38 * a); T.hand[s].lerp(tv, run); T.pole[s].lerp(tv2.set(sd * .3, -.2, -1), run); T.curl[s] = .2 + .5 * run; }   // 뛸 땐 팔꿈치를 굽혀 크게 흔든다
     }
@@ -202,15 +233,15 @@ export function makeCastaway() {
     // —— 몸통 ——
     rig.begin();
     const sideW = Math.sin(ph + .55) * -1;
-    const fl = (.62 - .3 * run + .5) / 2; rig.pelvis.set(sideW * .022 * g * (1 - .5 * run) + I * .012 * Math.sin(t * .43), .899 - .008 - .022 * g - .03 * run + .013 * g * (1 - run) * Math.cos(ph * 2 + 2.3) + .035 * run * Math.cos((st.phase - fl) * Math.PI * 4) - .004 * I * (1 - br) * .5 + C.pelY, C.pelZ + .03 * run);
+    const fl = (.62 - .3 * run + .5) / 2; rig.pelvis.set(sideW * .022 * g * (1 - .5 * run) + I * .012 * Math.sin(t * .43), .899 - .008 - .022 * g - .03 * run + .02 * g * (1 - run) * Math.cos(ph * 2 + 2.3) + .035 * run * Math.cos((st.phase - fl) * Math.PI * 4) - .004 * I * (1 - br) * .5 + C.pelY, C.pelZ + .03 * run);
     // 디딘 발에 닿는 높이까지만 골반을 둔다
     const an = [V(), V()], hq = [new THREE.Quaternion(), new THREE.Quaternion()]; let lim = 9;
     feet.forEach((f, i) => { const s = i ? 'r' : 'l', fy = f.yaw + f.side * .13; an[i].set(f.p.x, f.y, f.p.z); hq[i].setFromEuler(e.set(f.pitch, fy, 0, 'YXZ')); const pv = f.pitch >= 0 ? rig.ball.clone() : V(0, -rig.ank, -.045); const off = pv.clone().negate().applyQuaternion(hq[i]).add(pv.clone().applyQuaternion(tq.setFromEuler(e.set(0, fy, 0)))); an[i].y += rig.ank; an[i].add(off);
       if (legW > .01) { const rowA = isRow || st.row > st.swim; an[i].lerp(C.ank[s], legW); hq[i].slerp(tq.setFromEuler(e.set(rowA ? -.5 : 1.1, f.side * .25, 0, 'YXZ')), legW); }
       const hx = rig.pelvis.x + f.side * .106, Lg = rig.limb.legl, Rr = (Lg.l1 + Lg.l2) * .993, dx = an[i].x - hx, dz = an[i].z - rig.pelvis.z, h2 = Rr * Rr - dx * dx - dz * dz; lim = Math.min(lim, an[i].y + Math.sqrt(Math.max(h2, .2)) + .008); });
     const drop = legW > .5 ? 0 : Math.min(0, lim - rig.pelvis.y); st.pel += (drop - st.pel) * damp(drop < st.pel ? 30 : 9, dt); rig.pelvis.y += Math.min(st.pel, drop + .012) * (1 - legW);
-    const twW = Math.sin(ph) * .10 * g, legLean = isRow ? -.25 * R : 0;
-    tq.setFromEuler(e.set(.02 + .05 * g + C.lean * (isSwim || st.swim > .05 ? 1 : .35) + legLean, -twW + C.tw * .3, sideW * .045 * g + .02 * I * Math.sin(t * .43), 'YXZ')); rig.W('pelvis', tq);
+    const twW = Math.sin(ph) * .07 * g, legLean = isRow ? -.25 * R : 0;
+    tq.setFromEuler(e.set(.02 + .012 * g + C.lean * (isSwim || st.swim > .05 ? 1 : .35) + legLean, -twW + C.tw * .3, sideW * .075 * g + .02 * I * Math.sin(t * .43), 'YXZ')); rig.W('pelvis', tq);
     const spL = C.lean * (st.swim > .05 ? (1 - Sw) : 1), tx = .015 + .03 * g, tz = -sideW * .025 * g;
     [['spine_01', .25], ['spine_02', .55], ['spine_03', 1]].forEach(([n, kk]) => { tq.setFromEuler(e.set(tx * kk * 1.3 + br * .006 * kk + spL * kk * .65 + (C.lean * Sw) + legLean - .02 * kk + R * .1 * kk, -twW + twW * 2.1 * kk + C.tw * kk, tz * kk, 'YXZ')); rig.W(n, tq); });
     tq.setFromEuler(e.set(.05 + C.headX * .45 - (spL * .3), C.headY * .45 - C.tw * .3, 0, 'YXZ')); rig.W('neck_01', tq); tq.setFromEuler(e.set(C.headX * .55 - spL * .25 + .02 * Math.sin(t * .7) * I, C.headY - C.tw * .3, .015 * Math.sin(t * .5) * I, 'YXZ')); rig.W('head', tq);
