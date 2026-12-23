@@ -1,144 +1,231 @@
-// 후프(주인공): 3D 로우폴리 캐릭터. 상자·원기둥 부품에 도트 질감, 관절은 피벗 그룹.
-// 밀짚모자, 빨간 스카프(유일한 채도 높은 색), 소매 걷은 셔츠, 남색 반바지, 맨다리.
-// 이전 스프라이트와 같은 사용법: root(발 위치), mesh(몸 전체), frame(포즈 이름), hand(던지는 손 월드 위치)
-// 3D라서 방향은 update(dt, heading, t)로 정한다. walk(0..1)를 주면 걷는 동작.
+// 후프(주인공): 실사 사람 모델(MakeHuman CC0 바탕, realtime/hero/ 스크립트로 구움)에 뼈대를 얹어 모든 동작을 계산으로 만든다.
+// 밀짚모자, 빨간 스카프, 걷어 올린 셔츠 소매, 남색 반바지. 옷은 같은 모델에서 구역만 숨겨 긴팔/반팔, 긴바지/반바지를 바꾼다(setOutfit).
+// 사용법은 예전과 같다: root(발 위치), mesh(몸 전체), frame(포즈 이름), update(dt, heading, t), walk, sit, reach, chopU, rowT, hand(), tint(), face()
+// 더한 것: grips(sd, 점, 축) — 노를 저을 때 손이 쥘 노 손잡이(월드)를 알려 주면 손이 그 자리를 감아쥔다.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { PX, ramp, hex, h2, texOf, blob } from './px.js';
+import { Rig, V, clamp, sm, wrap, damp } from './hero.js';
+import { real } from './look.js';
 
 export const SPX = 1 / 30;
-const C = {
-  hat: ramp(['#5a4220', '#8c6a34', '#c09a52', '#e4c67c'], .22), band: '#3a2a16',
-  scarf: '#c8282a', scarfD: '#8a1820', shirt: ramp(['#8f897e', '#b8b1a4', '#d6cfc0', '#f1ebdc'], .22),
-  shorts: '#2a3458', skin: '#dea27c', skinD: '#b87a56', hair: '#3a2418', shoe: '#3a2a1e', ink: '#1a1016',
-};
-// 가장자리에 은은한 보조광(림)을 더해 어두운 하늘·바다 앞에서도 실루엣이 살아나게 한다
-const rim = m => { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(.55, .42, .6) * .32 * pow(1. - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.), 3.);'); }; return m; };
-const pxMat = (P, o = {}) => rim(new THREE.MeshStandardMaterial({ map: texOf(P.done()), roughness: o.rough ?? .8 }));
-const flat = (c, o = {}) => rim(new THREE.MeshStandardMaterial({ color: c, roughness: o.rough ?? .8 }));
-// 윤곽선: 뒤집힌 외피를 법선 방향으로 살짝 부풀려 어두운 테두리로 쓴다
-const OUTLINE = new THREE.MeshBasicMaterial({ color: '#1a1016', side: THREE.BackSide });
-OUTLINE.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normalize(normal) * .013;'); };
+const BASE = new URL('./', import.meta.url);
+function unb64(t) { const s = atob(t), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
+const [DATA, BIN] = await Promise.all([fetch(new URL('hero.json', BASE)).then(r => r.json()), fetch(new URL('hero.txt', BASE)).then(r => r.text()).then(unb64)]);
+const T8 = { float32: Float32Array, int8: Int8Array, uint8: Uint8Array, uint16: Uint16Array };
+const view = ([o, n, t]) => new T8[t](BIN, o, n);
 
-function textures() {
-  // 셔츠: 단추·주머니·주름
-  const sh = new PX(16, 16); sh.fill((x, y) => C.shirt(.62 + (x % 5 === 0 ? -.12 : 0) + (y > 12 ? -.1 : 0), x, y)); sh.set(8, 3, hex('#8a8070')); sh.set(8, 7, hex('#8a8070')); sh.set(8, 11, hex('#8a8070')); sh.rect(2, 5, 4, 3, C.shirt(.4, 0, 0));
-  // 얼굴: 눈 두 점, 볼, 입
-  const face = (blink) => { const f = new PX(14, 14); f.fill((x, y) => hex(y < 3 ? C.hair : C.skin)); f.rect(0, 3, 1, 4, hex(C.hair)); f.rect(13, 3, 1, 4, hex(C.hair));
-    f.rect(2, 4, 3, 1, hex('#5a3a28')); f.rect(9, 4, 3, 1, hex('#5a3a28'));                                   // 눈썹
-    if (blink) { f.rect(2, 8, 3, 1, hex(C.ink)); f.rect(9, 8, 3, 1, hex(C.ink)); } else { f.rect(2, 6, 3, 4, hex(C.ink)); f.rect(9, 6, 3, 4, hex(C.ink)); f.rect(3, 7, 1, 2, hex('#6a4a5a')); f.rect(10, 7, 1, 2, hex('#6a4a5a')); f.set(2, 6, hex('#f4f0ff')); f.set(3, 6, hex('#f4f0ff')); f.set(9, 6, hex('#f4f0ff')); f.set(10, 6, hex('#f4f0ff')); f.set(4, 9, hex('#c8b8d8')); f.set(11, 9, hex('#c8b8d8')); }
-    f.rect(1, 10, 3, 1, hex('#e88a7a')); f.rect(10, 10, 3, 1, hex('#e88a7a')); f.rect(5, 11, 4, 1, hex('#8a4a3a')); f.set(4, 11, hex('#b0705e')); f.set(9, 11, hex('#b0705e')); f.set(6, 9, hex(C.skinD)); f.set(7, 9, hex(C.skinD)); return f; };
-  const hat = new PX(16, 4); hat.fill((x, y) => C.hat(.55 + ((x + y) % 3 === 0 ? -.2 : 0) + (y === 0 ? .2 : 0), x, y));
-  return { shirt: pxMat(sh), face: pxMat(face(false)), faceB: pxMat(face(true)), hat: pxMat(hat), skin: flat(C.skin), skinD: flat(C.skinD), hair: flat(C.hair), shorts: flat(C.shorts),
-    scarf: flat(C.scarf), scarfD: flat(C.scarfD), shoe: flat(C.shoe), band: flat(C.band) };
+// —— 형상: 부위마다 한 번만 만들어 모든 주인공이 함께 쓴다. 법선 넷째 값은 구석 그늘(AO) → 정점색 ——
+const GEO = {};
+for (const [k, p] of Object.entries(DATA.parts)) {
+  const g = new THREE.BufferGeometry(), nr = view(p.nor), n = nr.length / 4, N = new Float32Array(n * 3), C = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const x = nr[i * 4] / 127, y = nr[i * 4 + 1] / 127, z = nr[i * 4 + 2] / 127, l = Math.hypot(x, y, z) || 1; N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l; const a = .25 + .75 * Math.pow(nr[i * 4 + 3] / 127, 1.15); C[i * 3] = C[i * 3 + 1] = C[i * 3 + 2] = a; }
+  g.setAttribute('position', new THREE.BufferAttribute(view(p.pos), 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(view(p.uv), 2)); g.setAttribute('skinIndex', new THREE.BufferAttribute(view(p.si), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(view(p.sw), 4, true));
+  if (p.zone) g.setAttribute('zone', new THREE.BufferAttribute(view(p.zone), 1)); g.setIndex(new THREE.BufferAttribute(view(p.idx), 1)); g.boundingSphere = new THREE.Sphere(V(0, .9, 0), 1.2); GEO[k] = g;
+}
+// —— 질감 ——
+const TL = new THREE.TextureLoader(), TEX = {};
+const tex = (n, srgb = true) => { if (TEX[n]) return TEX[n]; const t = TL.load(new URL('tex/hero_' + n + '.webp', BASE).href); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; return TEX[n] = t; };
+const lin = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.LinearSRGBColorSpace);
+
+// 살갗: 빛이 살 속으로 번져 그늘 경계가 붉고 부드럽게 넘어간다(채널마다 감싸는 정도가 다르다)
+const SKIN_DIRECT = THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+  `{ float wNL = dot( geometryNormal, directLight.direction ); vec3 wr = vec3( .42, .17, .10 ); vec3 sss = clamp( ( vec3( wNL ) + wr ) / ( 1. + wr ), 0., 1. );
+   reflectedLight.directDiffuse += directLight.color * sss * BRDF_Lambert( material.diffuseColor ); }`);
+// 옷 구역 숨기기(0 살, 1 팔뚝 살, 2 종아리 살, 3 아래 소매, 4 아래 바지, 5 걷은 소매 단, 6 접은 바짓단) + 윗옷/아랫도리 색
+function patch(m, U, o = {}) {
+  m.defines = { ...(m.defines || {}), NO_WEATHER: 1 };
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uHide = U.hide; if (o.cloth) { sh.uniforms.uTop = U.top; sh.uniforms.uBot = U.bot; }
+    sh.vertexShader = 'attribute float zone; varying float vZone;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vZone = zone;');
+    let f = 'uniform float uHide[8]; varying float vZone;\n' + (o.cloth ? 'uniform vec3 uTop, uBot;\n' : '') + sh.fragmentShader.replace('void main() {', 'void main() {\n if (uHide[int(vZone + .5)] > .5) discard;');
+    if (o.cloth) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= (vMapUv.x > .36 && vMapUv.x < .71) ? uBot : uTop;');
+    if (o.eye) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n if (diffuseColor.b > diffuseColor.r * 1.2) discard;');   // 눈 겉껍질(각막 자리 파란 칠)은 버리고 눈알만
+    if (o.skin) f = f.replace('#include <lights_physical_pars_fragment>', SKIN_DIRECT);
+    sh.fragmentShader = f;
+  };
+  m.customProgramCacheKey = () => 'hero' + (o.cloth ? 'c' : '') + (o.skin ? 's' : '') + (o.eye ? 'e' : '');
+  return m;
+}
+function depthMat(U) { const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); d.onBeforeCompile = sh => { sh.uniforms.uHide = U.hide; sh.vertexShader = 'attribute float zone; varying float vZone;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vZone = zone;'); sh.fragmentShader = 'uniform float uHide[8]; varying float vZone;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (uHide[int(vZone + .5)] > .5) discard;'); }; d.customProgramCacheKey = () => 'herodepth'; return d; }
+
+function materials(U) {
+  const S = (o, p = {}) => patch(new THREE.MeshStandardMaterial({ vertexColors: true, ...o }), U, p);
+  const cut = { alphaTest: .45, side: THREE.DoubleSide, transparent: false };
+  return {
+    body: S({ map: tex('skin_d'), color: lin(.78, .70, .64), roughness: .55 }, { skin: 1 }),
+    cloth: S({ map: tex('cloth_d'), normalMap: tex('cloth_n', false), normalScale: new THREE.Vector2(1.2, 1.2), roughness: .9, side: THREE.DoubleSide }, { cloth: 1 }),
+    shoes: S({ map: tex('shoes_d'), normalMap: tex('shoes_n', false), color: lin(.55, .5, .48), roughness: .6 }),
+    hair: S({ map: tex('hair_d'), color: lin(.22, .18, .16), roughness: .75, ...cut }),
+    eyes: S({ map: tex('eyes_d'), roughness: .08 }, { eye: 1 }),
+    brow: S({ map: tex('brow_d'), roughness: .8, ...cut }), lash: S({ map: tex('lash_d'), roughness: .8, ...cut }),
+    hat: S({ map: tex('straw_d'), normalMap: tex('straw_n', false), normalScale: new THREE.Vector2(1.3, 1.3), roughness: .75, side: THREE.DoubleSide }),
+    band: S({ map: tex('weave_d'), normalMap: tex('weave_n', false), color: lin(.05, .032, .022), roughness: .7 }),
+    scarf: S({ map: tex('weave_d'), normalMap: tex('weave_n', false), normalScale: new THREE.Vector2(.6, .6), color: lin(.24, .009, .007), roughness: .85, side: THREE.DoubleSide }),
+  };
 }
 
-const box = (w, h, d, m, x = 0, y = 0, z = 0, r) => { const me = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r ?? Math.min(w, h, d) * .32), m); me.position.set(x, y, z); me.castShadow = true; return me; };
+// —— 도끼: 물푸레나무 자루, 대장간 쇠 머리. 자루 끝(0)에서 머리 쪽(+y)으로 ——
+function makeAxe() {
+  const g = new THREE.Group(), wd = real('wood_fine', { m: .5, grain: 'y', tint: '#c8a27a', rough: .8 }), fe = real('metal', { m: .3, metal: .85, rough: .55, tint: '#b8b2aa' });
+  const pr = [[0, .018], [.01, .019], [.03, .0165], [.25, .0145], [.45, .016], [.62, .0175], [.66, .017]].map(([y, r]) => new THREE.Vector2(r, y));
+  const h = new THREE.Mesh(new THREE.LatheGeometry(pr, 14).scale(1, 1, .8), wd); h.castShadow = true; g.add(h);
+  // 머리: 볼록한 날, 눈구멍 쪽이 두껍고 날 쪽이 얇은 쐐기
+  const sh = new THREE.Shape(); sh.moveTo(-.035, -.04); sh.lineTo(.03, -.035); sh.quadraticCurveTo(.12, -.06, .155, -.075); sh.quadraticCurveTo(.175, 0, .155, .075); sh.quadraticCurveTo(.12, .055, .03, .035); sh.lineTo(-.035, .04); sh.closePath();
+  const hg = new THREE.ExtrudeGeometry(sh, { depth: .03, bevelEnabled: true, bevelThickness: .006, bevelSize: .004, bevelSegments: 2, curveSegments: 10 }); hg.translate(0, 0, -.015);
+  { const p = hg.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), k = 1 - clamp((x - .02) / .14, 0, 1) * .85; p.setZ(i, p.getZ(i) * k); } hg.computeVertexNormals(); }
+  const hd = new THREE.Mesh(hg, fe); hd.rotation.y = Math.PI / 2; hd.position.y = .6; hd.castShadow = true; g.add(hd);
+  const pole = new THREE.Mesh(new THREE.BoxGeometry(.032, .05, .03), fe); pole.position.set(0, .6, -.045); pole.castShadow = true; g.add(pole);
+  return g;
+}
 
-// 한 덩어리로 이어진 긴 소매/바지: 원통 하나를 관절(py)에서 셰이더로 구부린다. 마디·이음선이 없다.
-const limbMat = (map, color, u) => { const m = rim(new THREE.MeshStandardMaterial({ map, color, roughness: .85 })), prev = m.onBeforeCompile;
-  m.onBeforeCompile = sh => { prev(sh); Object.assign(sh.uniforms, u); sh.vertexShader = BEND_HEAD + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + BEND_N).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + BEND_P); }; return m; };
-const BEND_HEAD = 'uniform float uBend; uniform float uPy;\n';
-const BEND_N = 'float bw_ = smoothstep(uPy + .05, uPy - .05, position.y), ba_ = uBend * bw_, cs_ = cos(ba_), sn_ = sin(ba_); mat3 R_ = mat3(1., 0., 0., 0., cs_, sn_, 0., -sn_, cs_); objectNormal = R_ * objectNormal;';
-const BEND_P = 'transformed = vec3(0., uPy, 0.) + R_ * (transformed - vec3(0., uPy, 0.));';
-const limb = (r0, r1, y0, y1, py, map, color) => { const u = { uBend: { value: 0 }, uPy: { value: py } }, g = new THREE.CylinderGeometry(r0, r1, y0 - y1, 18, 44); g.translate(0, (y0 + y1) / 2, 0);
-  const me = new THREE.Mesh(g, limbMat(map, color, u)); me.castShadow = true; me.userData.u = u; me.visible = false;
-  const om = new THREE.MeshBasicMaterial({ color: '#1a1016', side: THREE.BackSide }); om.onBeforeCompile = sh => { Object.assign(sh.uniforms, u); sh.vertexShader = BEND_HEAD + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vec3 objectNormal = normal;\n' + BEND_N + '\n' + BEND_P + '\n transformed += normalize(objectNormal) * .013;'); };
-  const ol = new THREE.Mesh(g, om); ol.userData.outline = true; ol.userData.skip = true; me.add(ol); return me; };
-const cap = (r, len, m, x = 0, y = 0, z = 0) => { const me = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), m); me.position.set(x, y, z); me.castShadow = true; return me; };
-
-// 포즈: 관절 각도(라디안). sR/sL = 어깨 [앞뒤, 옆], eR/eL = 팔꿈치, hR/hL = 엉덩이, kR/kL = 무릎, tw = 상체 비틀기, lean = 앞숙임
-const POSES = {
-  idle0: {}, idle1: { bob: .012 }, blink: { blink: 1 },
-  wind: { sR: [2.4, -.3], eR: -.9, sL: [-.5, .2], tw: .55, lean: -.08, hR: -.15, kR: .2 },
-  throw: { sR: [-2.5, -.15], eR: -.15, sL: [.6, .25], tw: -.5, lean: .16, hR: .35, hL: -.25, kL: .3 },
-  follow: { sR: [-1.25, -.05], eR: -.1, sL: [.35, .2], tw: -.25, lean: .1 },
-  // 표류: 앉아서 노 젓기(팔 동작은 update에서 rowT로 계산). 다리는 앞으로 뻗는다
-  row: { sit: 1, hR: 1.45, hL: 1.45, kR: .1, kL: .1, lean: .1 },
-  // 항해: 돛대를 한 손(왼손, +x쪽)으로 잡고 다른 손은 줄을 쥔 채 바람을 받아 뒤로 살짝 기댄다
-  sail: { sL: [.15, 1.38], eL: -.2, sR: [.95, -.3], eR: -.95, lean: -.1, tw: -.18, hR: .3, hL: -.18, kL: .12 },
-};
+const K = { throw: 22, wind: 22, follow: 18, chop: 24, row: 9, swim: 7, sail: 6 };
+const L3 = (a, b, f, o = V()) => o.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f);
 
 export function makeCastaway() {
-  const FAB = (() => { const p = new PX(8, 8); p.fill((x, y) => C.shirt(.6 + (h2(x, y, 3) - .5) * .12, x, y)); return texOf(p.done()); })();
-  const M = textures(), root = new THREE.Group(), body = new THREE.Group(); root.add(body); root.userData.char = 'hero';
-  // 다리 (엉덩이 피벗 y=.74)
-  const leg = sx => { const hip = new THREE.Group(); hip.position.set(sx * .085, .74, 0); body.add(hip);
-    const shortP = box(.16, .32, .18, M.shorts, 0, -.15, 0); hip.add(shortP);                          // 반바지
-    const knee = new THREE.Group(); knee.position.set(0, -.3, 0); hip.add(knee);
-    knee.add(cap(.064, .3, M.skin, 0, -.15, 0)); knee.add(box(.15, .09, .15, M.shoe, 0, -.35, 0, .04)); knee.add(box(.14, .09, .23, M.shoe, 0, -.385, .045, .04));
-    const L = limb(.086, .074, .03, -.62, -.3, FAB, C.shorts); hip.add(L); const lng = [L];
-    return { hip, knee, lng, shortP }; };
-  const LR = leg(-1), LL = leg(1);
-  // 상체 (허리 피벗)
-  const waist = new THREE.Group(); waist.position.set(0, .74, 0); body.add(waist);
-  const torso = box(.36, .46, .21, M.shirt, 0, .23, 0); waist.add(torso);
-  waist.add(box(.37, .06, .22, M.shorts, 0, .02, 0));                             // 허리띠 자리
-  // 스카프: 목 둘레 + 뒤로 날리는 꼬리
-  waist.add(box(.3, .07, .25, M.scarf, 0, .47, 0));
-  const tail = new THREE.Group(); tail.position.set(-.08, .46, -.12); waist.add(tail);
-  tail.add(box(.07, .2, .04, M.scarf, 0, -.1, -.02)); tail.add(box(.06, .12, .035, M.scarfD, .03, -.24, -.05));
-  // 머리 (목 피벗)
-  const neck = new THREE.Group(); neck.position.set(0, .45, 0); waist.add(neck);
-  neck.add(box(.13, .14, .13, M.skin, 0, .0, 0));
-  const headM = [M.skinD, M.skinD, M.hair, M.skin, M.face, M.hair];             // +x -x +y -y +z(얼굴) -z(뒤통수)
-  const head = new THREE.Mesh(new RoundedBoxGeometry(.3, .3, .28, 4, .085), headM); head.position.set(0, .2, 0); head.castShadow = true; neck.add(head);
-  neck.add(box(.32, .12, .3, M.hair, 0, .32, -.01)); neck.add(box(.31, .2, .08, M.hair, 0, .23, -.12));   // 머리카락
-  // 밀짚모자
-  const hat = new THREE.Group(); hat.position.set(0, .34, 0); hat.rotation.x = -.08; neck.add(hat);
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(.36, .37, .03, 24), M.hat); brim.castShadow = true; hat.add(brim);
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(.16, .18, .14, 20), M.hat); crown.position.y = .08; crown.castShadow = true; hat.add(crown);
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(.185, .185, .04, 20), M.band); band.position.y = .03; hat.add(band);
-  // 팔 (어깨 피벗)
-  const arm = sx => { const sh = new THREE.Group(); sh.position.set(sx * .2, .4, 0); waist.add(sh);
-    const sleeve = box(.15, .26, .15, M.shirt, 0, -.09, 0); sh.add(sleeve);                              // 걷은 소매
-    const el = new THREE.Group(); el.position.set(0, -.2, 0); sh.add(el);
-    el.add(cap(.054, .17, M.skin, 0, -.12, 0)); const cuff = box(.15, .09, .15, M.shirt, 0, -.01, 0, .04); el.add(cuff);
-    const lng = [limb(.076, .066, .05, -.41, -.2, FAB, '#ffffff')]; sh.add(lng[0]);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(.066, 16, 12), M.skin); hand.position.set(0, -.235, 0.005); hand.scale.set(1, 1.15, .95); hand.castShadow = true; el.add(hand); return { sh, el, hand, cuff, lng, sleeve }; };
-  const AR = arm(-1), AL = arm(1);   // 오른팔(-x 쪽)이 던지는 팔
-  // 옷 바꾸기 준비: 기본은 반팔·반바지. 소매/바지 길이와 색만 바꾼다(나중에 옷 종류·무늬를 늘릴 자리).
-  const outfit = { top: { sleeve: 'short', color: '#ffffff' }, bottom: { length: 'short', color: C.shorts } };
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); root.userData.char = 'hero';
+  const rig = new Rig(DATA); body.add(rig.top);
+  const U = { hide: { value: [0, 0, 0, 1, 1, 0, 0, 0] }, top: { value: lin(1, 1, 1) }, bot: { value: lin(1, 1, 1) } };
+  let M = materials(U); const dm = depthMat(U), parts = {};
+  for (const k of Object.keys(GEO)) { const o = new THREE.SkinnedMesh(GEO[k], M[k]); o.bind(rig.skel, new THREE.Matrix4()); o.frustumCulled = false; o.castShadow = k !== 'lash' && k !== 'brow' && k !== 'eyes'; o.receiveShadow = true; if (!GEO[k].attributes.zone) GEO[k].setAttribute('zone', new THREE.BufferAttribute(new Uint8Array(GEO[k].attributes.position.count), 1)); if (k === 'body' || k === 'cloth') o.customDepthMaterial = dm; o.renderOrder = k === 'hair' || k === 'brow' || k === 'lash' ? 1 : 0; body.add(o); parts[k] = o; }
+  const axe = makeAxe(); axe.visible = false; body.add(axe);
+  // 옷 바꾸기: 소매·바지 길이와 색. 색은 질감에 곱한다(흰색 = 본래 색)
+  const outfit = { top: { sleeve: 'short', color: '#ffffff' }, bottom: { length: 'short', color: '#ffffff' } };
   const setOutfit = o => { if (o?.top) Object.assign(outfit.top, o.top); if (o?.bottom) Object.assign(outfit.bottom, o.bottom);
-    const ls = outfit.top.sleeve === 'long', lp = outfit.bottom.length === 'long';
-    for (const a of [AR, AL]) { a.lng.forEach(m => { m.visible = ls; }); a.cuff.visible = a.sleeve.visible = !ls; }
-    for (const l of [LR, LL]) { l.lng.forEach(m => { m.visible = lp; }); l.shortP.visible = !lp; }
-    M.shirt.color.set(outfit.top.color); for (const a of [AR, AL]) a.lng[0].material.color.set(outfit.top.color); for (const l of [LR, LL]) l.lng[0].material.color.set(outfit.bottom.color); M.shorts.color.set(outfit.bottom.color); };
-  body.traverse(o => { if (o.isMesh && o.castShadow && !o.userData.u) { const ol = new THREE.Mesh(o.geometry, OUTLINE); ol.userData.outline = true; o.add(ol); } });
-  const sh = blob(.42, .55); sh.position.y = .015; root.add(sh);
+    const ls = outfit.top.sleeve === 'long', lp = outfit.bottom.length === 'long', h = U.hide.value; h[1] = ls ? 1 : 0; h[5] = ls ? 1 : 0; h[3] = ls ? 0 : 1; h[2] = lp ? 1 : 0; h[6] = lp ? 1 : 0; h[4] = lp ? 0 : 1;
+    U.top.value.set(outfit.top.color); U.bot.value.set(outfit.bottom.color); };
 
-  const cur = { sR: [0, 0], sL: [0, 0], eR: 0, eL: 0, hR: 0, hL: 0, kR: 0, kL: 0, tw: 0, lean: 0, bob: 0, sit: 0 };
-  let target = POSES.idle0, name = 'idle0', ph = 0, blinkT = 0;
+  // —— 상태 ——
+  const st = { run: 0, init: false, prev: V(), prevH: 0, vel: V(), phase: 0, gait: 0, pel: 0, look: 0, t: 0, swim: 0, row: 0, sit: 0, stand: 1, idle: 0, br: 0 };
+  const feet = [0, 1].map(i => ({ i, side: i ? -1 : 1, p: V((i ? -1 : 1) * rig.hipX, 0, 0), yaw: 0, sw: false, from: V(), fy: 0, pitch: 0, p0: 0, y: 0 }));
+  // 부드럽게 옮겨 가는 자세 값(모델 좌표)
+  const C = { hand: { l: V(.22, .87, .04), r: V(-.22, .87, .04) }, pole: { l: V(.45, 0, -1), r: V(-.45, 0, -1) }, gripW: { l: 0, r: 0 }, curl: { l: .15, r: .15 }, lean: 0, tw: 0, side: 0, pelY: 0, pelZ: 0, headX: 0, headY: 0, legW: 0, ank: { l: V(.187, .069, .011), r: V(-.187, .069, .011) }, fp: 0 };
+  const T = { hand: { l: V(), r: V() }, pole: { l: V(), r: V() }, gripW: { l: 0, r: 0 }, curl: { l: 0, r: 0 }, ank: { l: V(), r: V() } };
+  const gq = { l: new THREE.Quaternion(), r: new THREE.Quaternion() }, gqT = { l: new THREE.Quaternion(), r: new THREE.Quaternion() };
+  let name = 'idle0';
+  const tv = V(), tv2 = V(), tq = new THREE.Quaternion(), e = new THREE.Euler(), wv = V(), wv2 = V();
+
   const api = {
-    root, mesh: body, walk: 0, heading: 0, outfit, setOutfit, rowT: 0, reach: .5, sit: 0,
-    frame(n) { name = n; target = POSES[n] || POSES.idle0; head.material[4] = target.blink ? M.faceB : M.face; },
+    root, mesh: body, walk: 0, heading: 0, outfit, setOutfit, rowT: 0, reach: .5, sit: 0, swimT: 0, chopU: 1, grips: null, parts, _st: st, _feet: feet,
+    frame(n) { name = n; },
     face(cam) { api.heading = Math.atan2(cam.position.x - root.position.x, cam.position.z - root.position.z); root.rotation.y = api.heading; },
-    // 방향(라디안, +z가 정면)으로 부드럽게 돌며 관절을 목표 포즈로 옮긴다
     update(dt, heading, t = 0) {
-      if (heading !== undefined) { let d = heading - api.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); api.heading += d * Math.min(1, dt * 8); root.rotation.y = api.heading; }
-      const k = Math.min(1, dt * (name === 'throw' || name === 'wind' || name === 'row' ? 22 : 10)), g = (v, d = 0) => v ?? d;
-      const w = api.walk > .3 && !(name === 'wind' || name === 'throw' || name === 'follow') ? Math.min(1, api.walk / 2) : 0;
-      ph += dt * (6 + api.walk * 2.2); const s = Math.sin(ph) * w;
-      const T = { sR: [g(target.sR?.[0]) + s * .8, g(target.sR?.[1], -.05)], sL: [g(target.sL?.[0]) - s * .8, g(target.sL?.[1], .05)], eR: g(target.eR, -.12) - w * .3, eL: g(target.eL, -.12) - w * .3,
-        hR: g(target.hR) - s * .75, hL: g(target.hL) + s * .75, kR: g(target.kR) + Math.max(0, Math.sin(ph)) * .9 * w, kL: g(target.kL) + Math.max(0, -Math.sin(ph)) * .9 * w,
-        tw: g(target.tw) + s * .12, lean: g(target.lean) + w * .1, bob: g(target.bob) + Math.abs(Math.cos(ph)) * .03 * w + Math.sin(t * 2.2) * .006 };
-      if (name === 'row') {   // 노 젓는 한 주기: reach 1 = 팔을 앞으로 뻗음, 0 = 몸쪽으로 당김
-        const rc = .5 + .5 * Math.sin(api.rowT * 2.2); api.reach = rc; const L = (a, b, f) => a + (b - a) * f;
-        T.sR = [L(.45, 1.25, rc), -.12]; T.sL = [L(.45, 1.25, rc), .12]; T.eR = T.eL = L(-1.25, -.12, rc); T.lean = .02 + .2 * rc; }
-      if (name === 'sail') { T.sR[0] += Math.sin(t * 1.7) * .03; T.lean += Math.sin(t * 1.3) * .02; }
-      const sitT = g(target.sit); cur.sit += (sitT - cur.sit) * Math.min(1, dt * 6); api.sit = cur.sit;
-      for (const key of ['eR', 'eL', 'hR', 'hL', 'kR', 'kL', 'tw', 'lean', 'bob']) cur[key] += (T[key] - cur[key]) * k;
-      for (const key of ['sR', 'sL']) { cur[key][0] += (T[key][0] - cur[key][0]) * k; cur[key][1] += (T[key][1] - cur[key][1]) * k; }
-      AR.sh.rotation.set(-cur.sR[0], 0, cur.sR[1]); AL.sh.rotation.set(-cur.sL[0], 0, cur.sL[1]); AR.el.rotation.x = cur.eR; AL.el.rotation.x = cur.eL; AR.lng[0].userData.u.uBend.value = cur.eR; AL.lng[0].userData.u.uBend.value = cur.eL;
-      LR.hip.rotation.x = -cur.hR; LL.hip.rotation.x = -cur.hL; LR.knee.rotation.x = cur.kR; LL.knee.rotation.x = cur.kL; LR.lng[0].userData.u.uBend.value = cur.kR; LL.lng[0].userData.u.uBend.value = cur.kL;
-      waist.rotation.set(cur.lean, cur.tw, 0); body.position.y = cur.bob - .62 * cur.sit; neck.rotation.y = -cur.tw * .6;
-      tail.rotation.set(-.3 - Math.sin(t * 7) * .15 - w * .3, 0, Math.sin(t * 5) * .1);
-      blinkT -= dt; if (name !== 'blink' && blinkT < 0) { head.material[4] = blinkT > -.12 ? M.faceB : M.face; if (blinkT < -.12) blinkT = 2.5 + (Math.sin(t * 13.7) * .5 + .5) * 2.5; }
+      dt = Math.min(Math.max(dt, 0), .1); st.t = t;
+      const hOld = api.heading;
+      if (heading !== undefined) { let d = heading - api.heading; d = wrap(d); api.heading += d * Math.min(1, dt * 8); } root.rotation.y = api.heading;
+      const sc = root.scale.x || 1, P = root.position, mode = name;
+      const stance = !(mode === 'row' || mode === 'swim' || mode === 'sail');
+      // 발이 디딘 자리를 그대로 두려면 몸이 움직인 만큼 발을 거꾸로 옮긴다(모델 좌표)
+      if (!st.init) { st.init = true; st.prev.copy(P); }
+      const dX = (P.x - st.prev.x) / sc, dZ = (P.z - st.prev.z) / sc, jump = Math.hypot(dX, dZ) > .6, dh = wrap(api.heading - hOld), ch = Math.cos(api.heading), sh = Math.sin(api.heading);
+      const lx = ch * dX - sh * dZ, lz = sh * dX + ch * dZ;      // 움직임을 모델 좌표로
+      if (dt > 0) { const k = damp(10, dt); st.vel.x += ((jump ? 0 : lx / dt) - st.vel.x) * k; st.vel.z += ((jump ? 0 : lz / dt) - st.vel.z) * k; }
+      if (stance && !jump) for (const f of feet) { const c = Math.cos(-dh), s = Math.sin(-dh); let x = f.p.x - lx, z = f.p.z - lz; f.p.set(c * x + s * z, f.p.y, -s * x + c * z); f.yaw -= dh; if (f.sw) { x = f.from.x - lx; z = f.from.z - lz; f.from.set(c * x + s * z, 0, -s * x + c * z); f.fy -= dh; } }
+      if (jump) for (const f of feet) { f.p.set(f.side * rig.hipX, 0, 0); f.yaw = 0; f.sw = false; }
+      st.prev.copy(P);
+      const sp = stance ? Math.hypot(st.vel.x, st.vel.z) : 0;
+      // —— 걸음: 발은 디딘 자리에 붙어 있고, 몸이 멀어지면 한 발씩 들어 앞으로 옮긴다 ——
+      const home = (i, o) => o.set((i ? -1 : 1) * (rig.hipX + .005), 0, 0);
+      st.run += ((stance ? sm((sp - 1.7) / 1.1) : 0) - st.run) * damp(4, dt); const run = st.run;   // 빨라지면 뛰기: 땅에 닿는 시간이 짧고 두 발이 다 뜨는 순간이 생긴다
+      const stride = .52 + .5 * sp, F = Math.max(sp / stride, .95), ST = .62 - .3 * run; let need = sp > .07;
+      if (stance) for (const f of feet) if (!f.sw) { home(f.i, tv); if (Math.hypot(tv.x - f.p.x, tv.z - f.p.z) > .08 || Math.abs(wrap(f.yaw)) > .45) need = true; }
+      const any = feet.some(f => f.sw); if (stance && (need || any)) st.phase = (st.phase + F * dt) % 1; st.gait += ((stance && need ? clamp(sp / 1.1, .25, 1) : 0) - st.gait) * damp(6, dt);
+      if (stance) for (const f of feet) {
+        const ph = (st.phase + f.i * .5) % 1;
+        if (ph >= ST && !f.sw && need) { f.sw = true; f.from.copy(f.p); f.fy = f.yaw; f.p0 = f.pitch; }
+        if (f.sw) { let s = (ph - ST) / (1 - ST); if (ph < ST) s = 1; home(f.i, tv); const rem = (1 - Math.min(s, 1)) * (1 - ST) / F, lead = need ? rem + ST * .5 / F : 0; tv.x += st.vel.x * lead; tv.z += st.vel.z * lead; const q = sm(s); f.p.lerpVectors(f.from, tv, q); f.yaw = f.fy + wrap(-f.fy) * q; const am = clamp(.35 + sp, .35, 1); f.y = Math.max(0, Math.sin(Math.PI * Math.min(1, s * 1.05)) * (.085 * am + .17 * run)); f.pitch = f.p0 * (1 - sm(s * 2.2)) + (-.30 * sm((s - .45) / .5)) * clamp(sp, 0, 1); if (s >= 1) { f.sw = false; f.y = 0; } }
+        else { const late = need ? sm((ph - .36) / .26) * clamp(sp * .95, 0, 1) : 0; f.pitch += (late * .85 - f.pitch) * damp(f.pitch < 0 ? 22 : 16, dt); f.y += (0 - f.y) * damp(25, dt); }
+      } else for (const f of feet) { home(f.i, tv); f.p.lerp(tv, damp(8, dt)); f.yaw *= 1 - damp(8, dt); f.sw = false; f.y = 0; f.pitch *= 1 - damp(8, dt); }
+      pose(dt, t, sp, mode);
     },
-    hand() { const v = new THREE.Vector3(); root.updateMatrixWorld(true); return AR.hand.getWorldPosition(v); },
+    hand() { const v = V(); root.updateMatrixWorld(true); return rig.bones[rig.id.hand_r].getWorldPosition(v); },
     // 실루엣(연출용): 모든 부품을 한 가지 어두운 색으로
-    tint(col) { const m = new THREE.MeshStandardMaterial({ color: col, roughness: 1, emissive: col }); body.traverse(o => { if (o.isMesh && !o.userData.outline) o.material = Array.isArray(o.material) ? o.material.map(() => m) : m; }); head.material = [m, m, m, m, m, m]; M.face = M.faceB = m; },
+    tint(col) { const m = new THREE.MeshStandardMaterial({ color: col, roughness: 1 }); for (const o of Object.values(parts)) o.material = m; axe.traverse(o => { if (o.isMesh) o.material = m; }); },
   };
+
+  function pose(dt, t, sp, mode) {
+    const g = st.gait, ph = st.phase * Math.PI * 2, id = 1 - g, br = Math.sin(t * 1.55);
+    const isRow = mode === 'row', isSwim = mode === 'swim', isSail = mode === 'sail', isChop = mode === 'chop', isNet = mode === 'wind' || mode === 'throw' || mode === 'follow';
+    const k = damp(K[mode] || 10, dt);
+    st.row += ((isRow ? 1 : 0) - st.row) * damp(5, dt); st.swim += ((isSwim ? 1 : 0) - st.swim) * damp(4, dt); const R = sm(st.row), Sw = sm(st.swim); api.sit = st.row;
+    st.idle += (((mode === 'idle0' || mode === 'idle1' || mode === 'blink') && g < .2 ? 1 : 0) - st.idle) * damp(2, dt); const I = st.idle;
+    // —— 자세 목표 ——
+    const run = st.run; let lean = .015 + .05 * g + .16 * run, tw = 0, side = 0, pelY = 0, pelZ = .012 * g, headX = .02 * Math.sin(t * .7) * I, headY = (Math.sin(t * .31) * Math.sin(t * .17 + 1) * .9) * .55 * I;
+    const swing = s => -Math.sin(ph + (s > 0 ? 0 : Math.PI) + .35) * .42 * g;
+    for (const [s, sd] of [['l', 1], ['r', -1]]) {   // 기본: 팔을 늘어뜨리고 걸을 땐 반대 발과 함께 흔든다
+      const sw = swing(sd) + .03 * I * Math.sin(t * .8 + sd), ln = .47 - .02 * Math.max(0, sw) * 2 * g;
+      T.hand[s].set(sd * (.235 + .01 * I), 1.338 - ln * Math.cos(sw) - .02 * R, .045 + ln * Math.sin(sw)); T.pole[s].set(sd * .45, 0, -1); T.gripW[s] = 0; T.curl[s] = .2;
+      if (run > .01) { const a = swing(sd) * 1.9; tv.set(sd * .2, 1.03 + .12 * Math.max(0, a) - .03 * Math.max(0, -a), .12 + .38 * a); T.hand[s].lerp(tv, run); T.pole[s].lerp(tv2.set(sd * .3, -.2, -1), run); T.curl[s] = .2 + .5 * run; }   // 뛸 땐 팔꿈치를 굽혀 크게 흔든다
+    }
+    if (isNet) {   // 그물 던지기: 오른팔(-x)을 뒤로 감았다가 앞위로 뿌리고, 왼팔은 균형을 잡는다
+      const P = { wind: [[-.34, 1.48, -.32], [.28, 1.12, .3], .5, .06], throw: [[-.1, 1.62, .5], [.32, .98, -.12], -.45, .16], follow: [[-.08, 1.2, .52], [.3, 1.0, .05], -.25, .1] }[mode];
+      T.hand.r.set(...P[0]); T.hand.l.set(...P[1]); tw = P[2]; lean = P[3]; T.pole.r.set(-1, -.3, -.4); T.pole.l.set(1, -.4, -.2); T.curl.r = mode === 'wind' ? .9 : .35; T.curl.l = .45;
+    }
+    // 돛대 잡기: 왼손(+x)은 옆 돛대를 높이 잡고, 오른손은 돛줄을 쥔 채 뒤로 살짝 기댄다
+    if (isSail) { T.hand.l.set(.5, 1.56 + Math.sin(t * 1.3) * .01, .04); T.pole.l.set(1, -.6, -.3); T.hand.r.set(-.12, 1.1 + Math.sin(t * 1.7) * .02, .3); T.pole.r.set(-1, -.2, -.5); T.curl.l = T.curl.r = 1; T.gripW.l = 1; gqT.l.copy(rig.grip('l', V(.6, 1.6, .04), V(0, 1, 0), V(1, 0, 0), gqT.l, tv)); T.hand.l.copy(tv); lean = -.08 + Math.sin(t * 1.3) * .02; tw = -.15; }
+    // 도끼질: 두 손으로 자루를 잡고 오른 어깨 위로 들었다가 앞으로 내리찍는다
+    let axB = null, axA = null;
+    if (isChop) {
+      const u = clamp(api.chopU, 0, 1), up = u < .45 ? sm(u / .45) : u < .65 ? 1 - sm((u - .45) / .2) : 0, hit = u < .45 ? 0 : u < .65 ? sm((u - .45) / .2) : 1 - sm((u - .65) / .35);
+      const B0 = [-.12, 1.0, .3], Bt = [-.3, 1.42, -.02], Bh = [-.02, 1.06, .4], A0 = V(-.2, .5, .85), At = V(-.6, .55, -.55), Ah = V(.28, .06, 1);   // 비스듬히 휘둘러 줄기를 옆에서 찍는다
+      axB = L3(B0, Bt, up, V()).lerp(V(...Bh), hit); axA = A0.clone().normalize().lerp(At.clone().normalize(), up).lerp(Ah.normalize(), hit).normalize();
+      tw = -.45 * up + .35 * hit; lean = -.04 * up + .16 * hit; pelY -= .04 * hit + .02;
+      for (const [s, a] of [['l', .03], ['r', .2]]) { const h = V().copy(axB).addScaledVector(axA, a), sh = V(s === 'l' ? .19 : -.19, 1.34, 0), out = V().subVectors(h, sh); T.gripW[s] = 1; T.curl[s] = 1; rig.grip(s, h, axA, out, gqT[s], T.hand[s]); T.pole[s].set(s === 'l' ? .6 : -1, -.5, -.3); }
+    }
+    // 노 젓기: 갑판에 앉아 다리를 앞으로 뻗고, 양손으로 노 손잡이를 잡아 당긴다
+    if (isRow) {
+      const rc = .5 + .5 * Math.sin(api.rowT * 2.2); api.reach = rc; lean = .05 + .28 * rc - .1; tw = 0; pelY = -.79 + .01 * Math.sin(api.rowT * 2.2); pelZ = -.06 + .03 * rc;
+      for (const [s, sd] of [['l', 1], ['r', -1]]) {
+        let ok = false;
+        if (api.grips) { ok = api.grips(sd, wv, wv2); if (ok) { body.updateMatrixWorld(true); const inv = tq.copy(body.getWorldQuaternion(new THREE.Quaternion())).invert(); body.worldToLocal(wv); wv2.applyQuaternion(inv).normalize(); const sh = V(sd * .19, 1.34 - .79, .1), out = V().subVectors(wv, sh); rig.grip(s, wv, wv2.multiplyScalar(-1), out.set(-sd * .1, .15, 1), gqT[s], T.hand[s]); T.gripW[s] = 1; } }
+        if (!ok) { T.hand[s].set(sd * .2, .42 + .05 * rc, .3 + .3 * rc); T.gripW[s] = 0; }
+        T.pole[s].set(sd * .8, -.9, -.4); T.curl[s] = 1;
+        T.ank[s].set(sd * .14, .085, .78 + .03 * Math.sin(api.rowT * 2.2 + sd));
+      }
+    }
+    // 헤엄: 평영. 몸을 앞으로 눕혀 어깨가 물낯에 닿고, 팔은 앞으로 뻗었다 옆으로 젓고, 다리는 개구리차기. 가만히 떠 있으면 몸을 세우고 물을 젓는다
+    if (isSwim) {
+      const go = clamp(api.walk / 1.2, 0, 1); api.swimT += dt * (2.6 + go * 2.2); const s2 = api.swimT, rc = .5 + .5 * Math.sin(s2), phi = .35 + .85 * go;
+      lean = phi; pelY = (.80 - .47 * Math.cos(phi)) - .899 + .0; pelZ = -.05 - .3 * Math.sin(phi) * .5; headX = -phi * .75; headY = 0; tw = 0;
+      for (const [s, sd] of [['l', 1], ['r', -1]]) {
+        const ext = [sd * .12, .82, .95], swp = [sd * .62, .78, .4], rec = [sd * .18, .7, .32], tr = [sd * .45, .72, .25], trB = [sd * .3, .7, .45];
+        const a = rc > .5 ? L3(swp, ext, (rc - .5) * 2) : L3(rec, swp, rc * 2);
+        T.hand[s].copy(L3(L3(trB, tr, .5 + .5 * Math.sin(s2 * 1.3 + sd), V()).toArray(), a.toArray(), go)); T.pole[s].set(sd, .4, -.6); T.curl[s] = .1;
+        const kick = Math.sin(s2 * 1 + Math.PI * .5), bend = sm(kick * .5 + .5);
+        T.ank[s].set(sd * (.13 + .12 * bend), .8 - .85 + .25 * bend * go - .15 * (1 - go), -.55 * go - .15 - .2 * bend * go);
+      }
+    }
+    // 노 젓는 자세·헤엄일 땐 다리를 따로 놓는다
+    const legW = Math.max(R, Sw);
+    // —— 부드럽게 옮기기 ——
+    for (const s of 'lr') { C.hand[s].lerp(T.hand[s], k); C.pole[s].lerp(T.pole[s], k); C.gripW[s] += (T.gripW[s] - C.gripW[s]) * k; C.curl[s] += (T.curl[s] - C.curl[s]) * k; gq[s].slerp(gqT[s], C.gripW[s] > .01 ? k : 1); if (legW > .01) C.ank[s].lerp(T.ank[s], damp(isRow ? 6 : 9, dt)); }
+    C.lean += (lean - C.lean) * k; C.tw += (tw - C.tw) * k; C.pelY += (pelY - C.pelY) * damp(isRow || st.row > .05 ? 6 : 10, dt); C.pelZ += (pelZ - C.pelZ) * k; C.headX += (headX - C.headX) * k; C.headY += (headY - C.headY) * damp(3, dt);
+    // —— 몸통 ——
+    rig.begin();
+    const sideW = Math.sin(ph + .55) * -1;
+    const fl = (.62 - .3 * run + .5) / 2; rig.pelvis.set(sideW * .022 * g * (1 - .5 * run) + I * .012 * Math.sin(t * .43), .899 - .008 - .022 * g - .03 * run + .013 * g * (1 - run) * Math.cos(ph * 2 + 2.3) + .035 * run * Math.cos((st.phase - fl) * Math.PI * 4) - .004 * I * (1 - br) * .5 + C.pelY, C.pelZ + .03 * run);
+    // 디딘 발에 닿는 높이까지만 골반을 둔다
+    const an = [V(), V()], hq = [new THREE.Quaternion(), new THREE.Quaternion()]; let lim = 9;
+    feet.forEach((f, i) => { const s = i ? 'r' : 'l', fy = f.yaw + f.side * .13; an[i].set(f.p.x, f.y, f.p.z); hq[i].setFromEuler(e.set(f.pitch, fy, 0, 'YXZ')); const pv = f.pitch >= 0 ? rig.ball.clone() : V(0, -rig.ank, -.045); const off = pv.clone().negate().applyQuaternion(hq[i]).add(pv.clone().applyQuaternion(tq.setFromEuler(e.set(0, fy, 0)))); an[i].y += rig.ank; an[i].add(off);
+      if (legW > .01) { const rowA = isRow || st.row > st.swim; an[i].lerp(C.ank[s], legW); hq[i].slerp(tq.setFromEuler(e.set(rowA ? -.5 : 1.1, f.side * .25, 0, 'YXZ')), legW); }
+      const hx = rig.pelvis.x + f.side * .106, Lg = rig.limb.legl, Rr = (Lg.l1 + Lg.l2) * .993, dx = an[i].x - hx, dz = an[i].z - rig.pelvis.z, h2 = Rr * Rr - dx * dx - dz * dz; lim = Math.min(lim, an[i].y + Math.sqrt(Math.max(h2, .2)) + .008); });
+    const drop = legW > .5 ? 0 : Math.min(0, lim - rig.pelvis.y); st.pel += (drop - st.pel) * damp(drop < st.pel ? 30 : 9, dt); rig.pelvis.y += Math.min(st.pel, drop + .012) * (1 - legW);
+    const twW = Math.sin(ph) * .10 * g, legLean = isRow ? -.25 * R : 0;
+    tq.setFromEuler(e.set(.02 + .05 * g + C.lean * (isSwim || st.swim > .05 ? 1 : .35) + legLean, -twW + C.tw * .3, sideW * .045 * g + .02 * I * Math.sin(t * .43), 'YXZ')); rig.W('pelvis', tq);
+    const spL = C.lean * (st.swim > .05 ? (1 - Sw) : 1), tx = .015 + .03 * g, tz = -sideW * .025 * g;
+    [['spine_01', .25], ['spine_02', .55], ['spine_03', 1]].forEach(([n, kk]) => { tq.setFromEuler(e.set(tx * kk * 1.3 + br * .006 * kk + spL * kk * .65 + (C.lean * Sw) + legLean - .02 * kk + R * .1 * kk, -twW + twW * 2.1 * kk + C.tw * kk, tz * kk, 'YXZ')); rig.W(n, tq); });
+    tq.setFromEuler(e.set(.05 + C.headX * .45 - (spL * .3), C.headY * .45 - C.tw * .3, 0, 'YXZ')); rig.W('neck_01', tq); tq.setFromEuler(e.set(C.headX * .55 - spL * .25 + .02 * Math.sin(t * .7) * I, C.headY - C.tw * .3, .015 * Math.sin(t * .5) * I, 'YXZ')); rig.W('head', tq);
+    rig.solve();
+    // —— 다리 ——
+    feet.forEach((f, i) => { const s = i ? 'r' : 'l', fy = f.yaw + f.side * .13; const pole = legW > .5 ? (isSwim ? V(f.side * .6, -.3, -.2) : V(f.side * .15, 1, .3)) : V(Math.sin(fy * .8), 0, Math.cos(fy * .8)); rig.ik('leg' + s, an[i], pole); rig.W('foot_' + s, hq[i]); if (f.pitch > .02 && legW < .5) { tq.setFromEuler(e.set(f.pitch * .15, fy, 0, 'YXZ')); rig.W('ball_' + s, tq); } });
+    // —— 팔 ——
+    for (const s of 'lr') { rig.ik('arm' + s, C.hand[s], tv.copy(C.pole[s]).normalize()); if (C.gripW[s] > .01) { const L = rig.limb['arm' + s]; rig.W('hand_' + s, tq.copy(rig.wq[L.b]).slerp(gq[s], C.gripW[s])); } }
+    rig.commit(C.curl);
+    // 도끼: 오른손 손바닥에 붙는다(자루 끝에서 머리 쪽으로)
+    axe.visible = isChop && api.chopU < 1;
+    if (axB) { axe.position.copy(axB).add(rig.P('hand_r')).sub(T.hand.r); const E = V().crossVectors(V(.12, 1, -.1).normalize(), axA).normalize(), Z = E.negate(), X = V().crossVectors(axA, Z).normalize(); Z.crossVectors(X, axA); axe.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, axA, Z)); }   // 손이 목표에 못 미쳐도 도끼는 실제 오른손을 따라간다
+    body.position.set(0, 0, 0);
+  }
+  setOutfit({});
   api.update(0, 0, 0);
   return api;
 }

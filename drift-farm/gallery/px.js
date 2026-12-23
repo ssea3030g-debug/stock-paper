@@ -1,4 +1,4 @@
-// Pixel tools: low-res canvas → NearestFilter texture; dithering, noise, outlines; pixel billboards (lit + shadow-casting)
+// Pixel tools: canvas → texture; dithering, noise, outlines; pixel billboards (lit + shadow-casting)
 import * as THREE from 'three';
 
 export const PPM = 24;   // scene textures: pixels per metre
@@ -51,7 +51,7 @@ export class PX {
 
 export function texOf(canvas, o = {}) {
   const t = new THREE.CanvasTexture(canvas);
-  t.magFilter = THREE.NearestFilter; t.minFilter = o.mip ? THREE.NearestMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = !!o.mip;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
   t.colorSpace = o.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   if (o.repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(o.repeat[0], o.repeat[1]); }
   t.anisotropy = 4;
@@ -130,7 +130,7 @@ export function ground(w, h, o = {}) {   // dirt/grass mix
 // —— Pixel billboards: lit Lambert planes + cut-out shadows ——
 const _depthCache = new Map();
 export function spriteMats(tex, emTex, o = {}) {
-  const m = new THREE.MeshLambertMaterial({ map: tex, alphaTest: .5, side: THREE.DoubleSide, emissiveMap: emTex || null, emissive: emTex ? new THREE.Color(o.emCol ?? '#ffffff') : new THREE.Color(0), emissiveIntensity: o.emI ?? 1 });
+  const m = new THREE.MeshStandardMaterial({ roughness: .9, map: tex, alphaTest: .5, side: THREE.DoubleSide, emissiveMap: emTex || null, emissive: emTex ? new THREE.Color(o.emCol ?? '#ffffff') : new THREE.Color(0), emissiveIntensity: o.emI ?? 1 });
   if (o.color) m.color.set(o.color);
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: .5, side: THREE.DoubleSide });
   const dist = new THREE.MeshDistanceMaterial({ map: tex, alphaTest: .5, side: THREE.DoubleSide });
@@ -158,7 +158,9 @@ export function blob(r, a = .5, col = '#0a0608') {
   m.rotation.x = -Math.PI / 2; m.renderOrder = 1; m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2; return m;
 }
 // Additive halo billboard (always faces the camera)
+// 빛무리: 가장자리가 판처럼 보이지 않게 끝으로 갈수록 기울기까지 0이 된다
+const GLOW = [...Array(17)].map((_, i) => { const r = i / 16; return [r, `rgba(255,255,255,${((1 - r) ** 2 * (1 - r * r) / (1 + 22 * r * r)).toFixed(4)})`]; });
 export function glow(col, size, i = 1) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex('glow', [[0, 'rgba(255,255,255,1)'], [.18, 'rgba(255,255,255,.55)'], [.45, 'rgba(255,255,255,.12)'], [1, 'rgba(255,255,255,0)']]), color: new THREE.Color(col).multiplyScalar(i), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex('glow', GLOW), color: new THREE.Color(col).multiplyScalar(i), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
   s.scale.set(size, size, 1); return s;
 }

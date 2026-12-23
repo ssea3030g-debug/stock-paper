@@ -16,11 +16,13 @@ const LH_TXT = [
   { pile: '부서진 거대 조타륜들이 기대어 선 섬', tower: '돛대 탑. 접힌 돛과 활대, 밧줄, 망대 속 등불, 꼭대기엔 검은 깃발.' },
   { pile: '동면 캡슐이 겹겹이 누운 섬', tower: '세워 둔 동면 캡슐 탑. 어깨에 서리가 끼고 창마다 빛이 새요. 유리 왕관 속 차가운 등.' },
 ];
-const TIMES = [['새벽', .95], ['아침', .08], ['낮', .25], ['노을', .47], ['밤', .7]];
+const TIMES = [['새벽', .93], ['아침', .06], ['낮', .25], ['저녁', .5], ['밤', .72]];
+const WXN = ['맑음', '구름', '흐림', '비', '안개'];
 
 // —— 목록 ——
 const items = [];
-for (let i = 0; i < 7; i++) items.push({ g: 'lh', i, name: LH_NAME[i], sub: `${ZONE[i]} · 새벽호 ${LH_PART[i]}`, desc: LH_TXT[i].pile, more: '탑: ' + LH_TXT[i].tower, tag: '새 시안' });
+for (let i = 0; i < 7; i++) items.push({ g: 'lh', i, name: LH_NAME[i], sub: `${ZONE[i]} · 새벽호 ${LH_PART[i]}`, desc: LH_TXT[i].pile, more: '탑: ' + LH_TXT[i].tower });
+items.push({ g: 'lh', goal: true, name: '신과의 영토', sub: '한가운데 · 마지막 뭍', desc: '일곱 등대를 모두 밝히면 바닷물이 물러나며 드러나는 땅. 사암 블록 4단 신전과 사방 계단, 금 띠를 두른 오벨리스크, 홈 파인 기둥 열 개(셋은 부러져 누움)가 있어요.', more: '아랫단에는 오래 잠겨 있던 마른 물때 자국이 남아 있어요.' });
 const siteOrder = [...SITES].sort((a, b) => (a.k ?? 10 + a.edge) - (b.k ?? 10 + b.edge));
 for (const S of siteOrder) items.push({ g: 'site', id: S.id, name: S.name, sub: (S.k != null ? ZONE[S.k] : EDGE[S.edge]) + ' · ' + S.role, desc: S.desc, more: '주의: ' + S.risk, S });
 
@@ -54,6 +56,7 @@ const css = `
 #gal.mini #gi p,#gal.mini #gi .hint{display:none}
 #gwait{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:16px;background:rgba(14,10,30,.7);padding:8px 16px;border-radius:10px;opacity:0;transition:opacity .3s}
 #gwait.on{opacity:1}
+body.gallery>*:not(#c):not(#gal):not(script):not(style){display:none!important}
 body.gallery .hud,body.gallery #dist,body.gallery #lamp,body.gallery #stats,body.gallery #map,body.gallery #mapcap,body.gallery #toast,body.gallery #tag,body.gallery #joy,body.gallery #netbtn,body.gallery #sailbtn,body.gallery #walkbtn,body.gallery #start,body.gallery #intro,body.gallery #survey,body.gallery #mapback,body.gallery #mapclose{display:none!important}
 @media (max-height:440px){#gl{width:212px}#gtog{left:calc(env(safe-area-inset-left) + 228px)}#glist .it{padding:4px 8px}#glist .it b{font-size:14px}#gi h2{font-size:18px}#gi p{font-size:13px}#gl .tabs button,#gt button,#gtog{font-size:13px;padding:4px 8px}}
 `;
@@ -61,7 +64,7 @@ document.head.appendChild(Object.assign(document.createElement('style'), { textC
 document.body.classList.add('gallery');
 const root = Object.assign(document.createElement('div'), { id: 'gal' });
 root.innerHTML = `<div id="gv"></div>
-<div id="gl"><div class="tabs"><button data-t="lh" class="on">등대섬 7</button><button data-t="site">바깥 장소 25</button></div><div id="glist"></div></div>
+<div id="gl"><div class="tabs"><button data-t="lh" class="on">등대섬·영토</button><button data-t="site">바깥 장소 25</button></div><div id="glist"></div></div>
 <button id="gtog">☰ 목록</button>
 <div id="gt"></div>
 <div id="gi"><h2 id="gin"></h2><div class="sub" id="gis"></div><p id="gid"></p><p class="more" id="gim"></p><div class="hint">한 손가락: 돌리기 · 두 손가락: 확대·축소, 위아래 이동 · 두 번 톡: 처음 시점</div></div>
@@ -75,7 +78,7 @@ function renderList() {
     const grp = it.g === 'site' ? it.sub.split(' · ')[0] : '';
     if (grp && grp !== last) { last = grp; L.insertAdjacentHTML('beforeend', `<h4>${grp}</h4>`); }
     const b = document.createElement('button'); b.className = 'it' + (cur === it ? ' on' : '');
-    b.innerHTML = `<b>${it.name}</b><small>${it.g === 'lh' ? it.sub.split(' · ')[1] : it.S.role}</small>`;
+    b.innerHTML = `<b>${it.name}</b><small>${it.S ? it.S.role : it.sub.split(' · ')[1]}</small>`;
     b.onclick = () => select(it); L.appendChild(b); }
 }
 for (const b of root.querySelectorAll('#gl .tabs button')) b.onclick = () => { tab = b.dataset.t; root.querySelectorAll('#gl .tabs button').forEach(x => x.classList.toggle('on', x === b)); renderList(); };
@@ -95,11 +98,11 @@ function select(it) {
   cur = it; renderList(); framed = false; findT = 0;
   $('gin').innerHTML = it.name + (it.tag ? ` <em>${it.tag}</em>` : ''); $('gis').textContent = it.sub; $('gid').textContent = it.desc; $('gim').textContent = it.more;
   let x, z;
-  if (it.g === 'lh') { const L = W.lh[it.i]; x = L.x; z = L.z; } else { const s = W.sites.find(q => q.id === it.id); x = s.x; z = s.z; }
+  if (it.goal) { x = W.goal.x; z = W.goal.z; } else if (it.g === 'lh') { const L = W.lh[it.i]; x = L.x; z = L.z; } else { const s = W.sites.find(q => q.id === it.id); x = s.x; z = s.z; }
   I = isleAt(Math.floor(x / CH), Math.floor(z / CH));
   const R = I ? I.R : 30; frameTo(I ? I.x : x, it.g === 'lh' ? 14 : Math.max(2, (I && !I.nol ? I.H * .45 : 1)), I ? I.z : z, R * (it.g === 'lh' ? .9 : 1));
   // 장소별로 보이는 시간대가 있다
-  if (it.id === 'ghost5') setTime(.7, true); else if (it.id === 'mirage') setTime(.95, true); else if (autoT) setTime(userP);
+  if (it.id === 'ghost5') setTime(.75, true); else if (it.id === 'mirage') setTime(.9, true); else if (autoT) setTime(userP);
   Object.assign(O, T); O.dist = T.dist * 1.4;            // 순간 이동 후 살짝 다가가며 보인다
   parkRaft(); buildTools(); $('gwait').classList.add('on');
 }
@@ -122,7 +125,7 @@ function refine() {
   if (_b.isEmpty()) return false;
   _b.min.y = Math.max(_b.min.y, -.5); _b.getCenter(_v); _b.getSize(_s);
   const r = Math.max(_s.x, _s.z) * .5, h = _s.y;
-  T.tx = _v.x; T.tz = _v.z; T.ty = Math.max(1.5, _b.min.y + h * .38); T.dist = Math.max(16, r * 2.5, h * 1.7, cur && cur.g === 'site' ? I.R * 2.2 : 0); if (cur && cur.g === 'lh') T.pitch = Math.max(T.pitch, .42); bound = r;
+  T.tx = _v.x; T.tz = _v.z; T.ty = Math.max(1.5, _b.min.y + h * .38); T.dist = cur && cur.goal ? Math.max(60, r * 1.5) : Math.max(16, r * 2.5, h * 1.7, cur && cur.g === 'site' ? I.R * 2.2 : 0); if (cur && cur.g === 'lh') T.pitch = Math.max(T.pitch, .42); bound = r;
   parkRaft(); window.__galDbg = { r, h, c: _v.toArray(), d: T.dist }; return true;
 }
 
@@ -141,7 +144,7 @@ gv.addEventListener('pointerup', up); gv.addEventListener('pointercancel', up);
 gv.addEventListener('wheel', e => { e.preventDefault(); T.dist = Math.max(6, Math.min(700, T.dist * Math.exp(e.deltaY * .001))); }, { passive: false });
 
 // —— 도구: 시간·계절·안개·회전·점등 ——
-let userP = .25, autoT = false;
+let userP = .25, autoT = false, wxI = 0;
 function setTime(p, auto) { lastP.p = p; autoT = !!auto; if (!auto) userP = p; const A = window.__ATM; if (A) { A.st.p = p; A.update(0, true); } buildTools(); }
 function buildTools() {
   const G = $('gt'); G.innerHTML = ''; const A = window.__ATM;
@@ -150,7 +153,7 @@ function buildTools() {
   btn(A ? A.seasonLabel() : '계절', false, () => { if (A) { A.nextSeason(); A.st.p = lastP.p; A.update(0, true); } buildTools(); });
   btn(fogK < 1 ? '안개 옅게' : '안개 보통', fogK < 1, () => { fogK = fogK < 1 ? 1 : .45; window.__fogK = fogK; buildTools(); });
   btn('자동 회전', T.auto, () => { T.auto = O.auto = !T.auto; buildTools(); });
-  if (cur && cur.g === 'lh') { const lit = W.lit.has(cur.i); btn(lit ? '불 켜짐' : '불 켜기', lit, () => { if (!W.lit.has(cur.i)) { window.__light?.(cur.i); setTimeout(buildTools, 400); } }); }
+  btn('날씨: ' + WXN[wxI], wxI > 0, () => { wxI = (wxI + 1) % WXN.length; A?.setWeather?.(wxI); A.st.p = lastP.p; A?.update(0, true); buildTools(); });
 }
 window.__fogK = fogK;
 
@@ -176,9 +179,8 @@ function loop(now) {
 
 // 게임이 준비되면 시작 화면을 넘기고 첫 등대섬을 보여 준다
 function boot() {
-  if (!window.__raft || !window.__ATM || !W.lh.length) return setTimeout(boot, 200);
-  $('start')?.click();
-  setTimeout(() => { const A = window.__ATM; A.st.day = 0; setTime(.25); renderList(); select(items[0]); requestAnimationFrame(loop); }, 300);
+  if (!window.__raft || !window.__ATM || !W.lh.length || !window.__ready) return setTimeout(boot, 200);
+  setTimeout(() => { const A = window.__ATM; A.st.day = 0; A.setWeather?.(0); setTime(.25); renderList(); select(items[0]); requestAnimationFrame(loop); }, 300);
 }
 boot();
 window.__galSel = i => select(items[i]);

@@ -2,6 +2,7 @@
 // their sectors and reshapes the islands and the currents; the structure (start on the southern rim, the god's land in the middle) stays.
 // Sail time is the unit: ~1700 m between neighbouring lighthouses is about three minutes under sail.
 import * as THREE from 'three';
+import { uLk, GLSL_LK } from './look.js';
 import { h2 } from './px.js';
 import { placeSites } from './sites.js';
 
@@ -15,14 +16,14 @@ export const ZONE_NAME = ['잔잔한 바다', '푸른 해초밭', '독빛 해역
 export const GATE_NAME = ['', '신의 영토를 두른 폭풍 벽'];
 // per-sea look: multipliers on the sky / water colour, fog thickness, sun, storm (lightning) amount, and how crowded / what kind the islands are
 const ZP = [
-  { sky: [1, 1, 1], sea: [1, 1, 1], fog: 1, sun: 1, storm: 0, dens: .38, mix: [.25, .5, .8] },
-  { sky: [.95, 1.05, 1.06], sea: [.8, 1.12, 1.0], fog: .9, sun: 1.05, storm: 0, dens: .42, mix: [.3, .6, .9] },
-  { sky: [.84, 1.12, .76], sea: [.76, 1.14, .66], fog: 1.9, sun: .85, storm: 0, dens: .34, mix: [.15, .3, .85] },
-  { sky: [1.04, 1, .94], sea: [.92, 1.0, 1.06], fog: 1.15, sun: .95, storm: 0, dens: .6, mix: [.05, .1, .3], reef: true },
-  { sky: [.36, .4, .55], sea: [.5, .62, .85], fog: 2.5, sun: .4, storm: 1, dens: .3, mix: [.1, .2, .4] },
-  { sky: [.5, .4, .62], sea: [.45, .4, .66], fog: 2.0, sun: .65, storm: .25, dens: .36, mix: [.1, .3, .5] },
-  { sky: [.66, .8, 1.12], sea: [.5, .72, 1.1], fog: 1.3, sun: .75, storm: 0, dens: .26, mix: [.4, .55, .7] },
-  { sky: [1.12, 1.08, .98], sea: [1.0, 1.12, 1.1], fog: .6, sun: 1.2, storm: 0, dens: .5, mix: [.1, .45, .95] },
+  { sky: [1, 1, 1], sea: [1, 1, 1], fog: 1, sun: 1, swell: .7, storm: 0, dens: .38, mix: [.25, .5, .8] },
+  { sky: [.95, 1.05, 1.06], sea: [.8, 1.12, 1.0], fog: .9, sun: 1.05, swell: .85, storm: 0, dens: .42, mix: [.3, .6, .9] },
+  { sky: [.84, 1.12, .76], sea: [.76, 1.14, .66], fog: 1.9, sun: .85, swell: .75, storm: 0, dens: .34, mix: [.15, .3, .85] },
+  { sky: [1.04, 1, .94], sea: [.92, 1.0, 1.06], fog: 1.15, sun: .95, swell: .95, storm: 0, dens: .6, mix: [.05, .1, .3], reef: true },
+  { sky: [.36, .4, .55], sea: [.5, .62, .85], fog: 2.5, sun: .4, swell: 1.6, storm: 1, dens: .3, mix: [.1, .2, .4] },
+  { sky: [.5, .4, .62], sea: [.45, .4, .66], fog: 2.0, sun: .65, swell: 1.15, storm: .25, dens: .36, mix: [.1, .3, .5] },
+  { sky: [.66, .8, 1.12], sea: [.5, .72, 1.1], fog: 1.3, sun: .75, swell: 1.3, storm: 0, dens: .26, mix: [.4, .55, .7] },
+  { sky: [1.12, 1.08, .98], sea: [1.0, 1.12, 1.1], fog: .6, sun: 1.2, swell: .35, storm: 0, dens: .5, mix: [.1, .45, .95] },
 ];
 const LH_TYPE = ['meadow', 'meadow', 'forest', 'rocky', 'rocky', 'rocky', 'rocky'];
 export const LIFT = .7, LIGHT_R = 650;
@@ -61,7 +62,7 @@ export const inWorld = (x, z) => rel(x, z).r < W.RW;
 
 // which sea you are in: the sector of the nearest lighthouse by bearing (0…6), or 7 inside the god's wall
 export function zoneIdx(x, z) { const { r, phi } = rel(x, z); if (r < W.RB) return 7; let b = 0, bd = 9; for (const L of W.lh) { const d = angD(phi, L.phi); if (d < bd) { bd = d; b = L.i; } } return b; }
-const mixP = (a, b, u) => { const m = (p, q) => p + (q - p) * u; return { sky: a.sky.map((v, k) => m(v, b.sky[k])), sea: a.sea.map((v, k) => m(v, b.sea[k])), fog: m(a.fog, b.fog), sun: m(a.sun, b.sun), storm: m(a.storm, b.storm) }; };
+const mixP = (a, b, u) => { const m = (p, q) => p + (q - p) * u; return { sky: a.sky.map((v, k) => m(v, b.sky[k])), sea: a.sea.map((v, k) => m(v, b.sea[k])), fog: m(a.fog, b.fog), sun: m(a.sun, b.sun), storm: m(a.storm, b.storm), swell: m(a.swell, b.swell) }; };
 export function zoneBlend(x, z) { const { r, phi } = rel(x, z); let a = null, ad = 9, b = null, bd = 9;
   for (const L of W.lh) { const d = angD(phi, L.phi); if (d < ad) { b = a; bd = ad; a = L; ad = d; } else if (d < bd) { b = L; bd = d; } }
   let P = ZP[a.i]; const u = ad / (ad + bd + 1e-6); if (u > .25) P = mixP(ZP[a.i], ZP[b.i], ss(.25, .5, u) * .5);
@@ -90,9 +91,9 @@ export function save() { try { localStorage.setItem('drift-world', JSON.stringif
 export function createWall(scene) {
   const mk = (sc, off, rad) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 170, 128, 1, true).translate(0, 83, 0), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
-    uniforms: { t: { value: 0 }, flash: { value: 0 }, open: { value: 0 }, cam: { value: new THREE.Vector3() }, sc: { value: sc }, off: { value: off }, tint: { value: new THREE.Color('#ffffff') } },
+    uniforms: { uLk, t: { value: 0 }, flash: { value: 0 }, open: { value: 0 }, cam: { value: new THREE.Vector3() }, sc: { value: sc }, off: { value: off }, tint: { value: new THREE.Color('#ffffff') } },
     vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-    fragmentShader: `uniform float t,flash,open,sc,off; uniform vec3 cam,tint; varying vec2 vUv; varying vec3 vW;
+    fragmentShader: `${GLSL_LK} uniform float t,flash,open,sc,off; uniform vec3 cam,tint; varying vec2 vUv; varying vec3 vW;
       float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
       float fbm(vec2 p){float a=0.,w=.5;for(int i=0;i<5;i++){a+=n(p)*w;p*=2.03;w*=.5;}return a;}
@@ -105,8 +106,8 @@ export function createWall(scene) {
         float a=prof*smoothstep(.18,.55,dens+prof*.4);
         float d=length(vW.xz-cam.xz), far=1.-smoothstep(900.,3400.,d);
         a*=far*(1.-open)*.97;
-        vec3 col=mix(vec3(.012,.015,.035),vec3(.13,.14,.24),smoothstep(.3,.9,dens))*tint;
-        col=mix(col,vec3(.30,.34,.46),(1.-smoothstep(0.,.07,vUv.y))*.4);
+        vec3 amb=mix(uLk[3].rgb,vec3(dot(uLk[3].rgb,vec3(.33))),.4); vec3 col=amb*mix(.10,.62,smoothstep(.3,.9,dens))*tint;
+        col=mix(col,amb*.9,(1.-smoothstep(0.,.07,vUv.y))*.4);
         col+=vec3(.55,.65,1.)*flash*smoothstep(.35,1.,c2)*(.4+.6*vUv.y);
         col+=vec3(.9,.95,1.)*flash*pow(max(0.,1.-abs(fract(ax*.18+off)-.5)*14.),3.)*step(.5,fract(sin(floor(t*.5)+off)*91.7))*(.3+.7*vUv.y)*1.4;
         gl_FragColor=vec4(col,a);
