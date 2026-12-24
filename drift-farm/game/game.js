@@ -8,7 +8,7 @@ import { createSky } from './sky.js';
 import { createSea } from './sea.js';
 import { Post } from './post.js';
 import { makeCastaway } from './castaway.js';
-import { isleAt, buildIsle, prof, groundAt, TYPE_LABEL, getMats, groundMats, setLit } from './isle.js';
+import { isleAt, buildIsle, prof, groundAt, TYPE_LABEL, getMats, groundMats, setLit, isleLod } from './isle.js';
 import { W as WRLD, initWorld, loadSave, save, createWall, zoneIdx, zoneBlend, lightAt, LIFT, LIGHT_R, gateOpen, nextLH, edgeK, LH_NAME, LH_PART, ZONE_NAME, GATE_NAME } from './world.js';
 import { createAtmos } from './atmos.js';
 import { createSites, siteIcon } from './sites.js';
@@ -117,8 +117,9 @@ function glowSprite(kind, size) {
     for (let k = 0; k <= 12; k++) { const u = k / 12, a = Math.pow(Math.max(0, 1 - u), 3.2); gr.addColorStop(u, 'rgba(' + (k < 2 ? '255,255,255' : c) + ',' + (a * (k < 2 ? 1 : .9)).toFixed(3) + ')'); } x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
     const tx = new THREE.CanvasTexture(cv); if (THREE.SRGBColorSpace) tx.colorSpace = THREE.SRGBColorSpace;
     glowMat[c] = new THREE.SpriteMaterial({ map: tx, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 1 }); }
-  const sp = new THREE.Sprite(glowMat[c]); sp.scale.setScalar(size); sp.userData.gs = size; sp.renderOrder = 5; sp.raycast = () => {}; return sp; }
-function glowPulse(it, t, k) { const sp = it.gl; if (!sp) return; const p = .8 + .2 * Math.sin(t * 2.6 + (it.ph || it.x * 3.1 + it.z)); sp.scale.setScalar(sp.userData.gs * p * k); }
+  const sp = new THREE.Sprite(glowMat[c]); sp.scale.setScalar(size); sp.userData.gs = size; sp.userData.pickGlow = true; sp.renderOrder = 5; sp.raycast = () => {}; return sp; }
+function glowPulse(it, t, k) { const sp = it.gl; if (!sp) return; { const d = Math.hypot((it.wx ?? it.m.position.x) - camera.position.x, (it.wz ?? it.m.position.z) - camera.position.z), f = Math.min(1, Math.max(0, (90 - d) / 20)); sp.visible = f > 0; if (!f) return; k *= f; }   // 멀리 있는 빛은 그리지 않는다(빛 하나가 그리기 한 번)
+  const p = .8 + .2 * Math.sin(t * 2.6 + (it.ph || it.x * 3.1 + it.z)); sp.scale.setScalar(sp.userData.gs * p * k); }
 // —— Chunk streaming ——
 const CH = 80, RANGE = 2, chunks = new Map(), picked = new Set(), items = [], islets = [], gathers = [], solids = [], buildQ = [];
 function buildChunk(cx, cz) {
@@ -656,14 +657,17 @@ const PIR = createPirates({ scene, camera, S, F, raft, ship, SEA, WRLD, INV, INA
   clock: () => clock, started: () => started, busy: () => BUILD.on || !!SV || REFIT.open || CRAFT.open || (INTRO && INTRO.active), aboard: () => ctrl === 'raft' || onRaftAt(F.x, F.z), heroPos: () => hero.root.position });
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const ss01 = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-let dtS = .016, drT = 0, drUp = 0, last = performance.now(), fpsT = 0, fpsN = 0, streamT = 0, hudT = 0;
+let dtS = .016, drT = 0, drUp = 0, last = performance.now(), fpsT = 0, fpsN = 0, streamT = 0, hudT = 0, lodT = 0, drBack = 3, drJust = 0;   // drBack: 해상도를 다시 올려 보기 전 기다릴 횟수. 올리자마자 다시 느려지면 두 배로 (오르내릴 때마다 화면 버퍼를 새로 만들어 끊긴다)
 stream(true); window.__game = { S, F, YAW, VIEW, CT, camera, scene, raft, islets };
 let SEA_T = 0, SEA_DT = .016; POST.before = () => SEA.render(camera, POST, SEA_T, SEA_DT);
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; clock += dt; const t = clock;
   if (INTRO && INTRO.active && INTRO.tick(dt)) { requestAnimationFrame(frame); return; }
   if (started) { ATM.update(dt); const lb = ATM.label(); if (lb !== clkTxt) { clkTxt = lb; { const sl = ATM.seasonLabel(), tl = ATM.timeLabel(); setIc('ssn', SI[sl] || sl, sl); setIc('clk', TI[tl] || tl, tl); } { const wl = ATM.weatherLabel(), we = $('wxc'); if (we) { const on = !!WI[wl]; we.style.display = we.previousElementSibling.style.display = on ? '' : 'none'; if (on) { if (wl !== wxTxt && wxTxt && started) toast(wl === '비' ? '비가 내려요 · 빗물받이가 빨리 차요' : wl === '눈' ? '눈이 펑펑 내려요' : wl === '안개' ? '안개가 끼었어요' : wl === '흐림' ? '하늘이 흐려졌어요' : '구름이 몰려와요'); setIc('wxc', WI[wl], wl); } wxTxt = wl; } } } }
-  dtS += (dt - dtS) * .05; drT += dt; if (drT > 1.5) { drT = 0; const dr = window.__DR || 1; if (dtS > .031 && dr > .61) { window.__DR = Math.max(.6, dr - .12); drUp = 0; resize(); } else if (dtS < .02 && dr < 1 && ++drUp > 3) { window.__DR = Math.min(1, dr + .12); drUp = 0; resize(); } if (dtS >= .02) drUp = 0; }   // dynamic resolution: drop the render scale when frames get slow
+  dtS += (dt - dtS) * .05; drT += dt; if (drT > 1.5) { drT = 0; const dr = window.__DR || 1; if (drJust > 0) drJust--;
+    if (dtS > .031 && dr > .61) { window.__DR = Math.max(.6, dr - .12); if (drJust > 0) drBack = Math.min(60, drBack * 2); drJust = 0; drUp = 0; resize(); }
+    else if (dtS < .02 && dr < 1 && ++drUp > drBack) { window.__DR = Math.min(1, dr + .12); drUp = 0; drJust = 6; resize(); }
+    if (dtS >= .02) drUp = 0; }   // dynamic resolution: drop the render scale when frames get slow
   fpsN++; fpsT += dt; if (fpsT > .5) { $('fps').textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; }
 
   // steering: the raft eases toward the stick, with drag and a slow turn
@@ -721,6 +725,7 @@ function frame(now) {
     if (!W.splashed && u > .1 && u < 1) { W.splashed = true; _v.set(Math.sin(W.ang) * 1.6, 0, Math.cos(W.ang) * 1.6).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.hd); spray.burst(S.x + _v.x, S.z + _v.z, t, .6 + W.peak * .6); if (W.peak > .7) sfx.burst(.6, 1200, 300, .25 + W.peak * .2); }
     washU.t.value = t; washU.lvl.value = W.lvl; washU.wet.value = W.wet; washU.dir.value.set(Math.sin(W.ang), Math.cos(W.ang)); washU.lap.value = .07 + .05 * Math.sin(t * 1.7) + mode * .04; }
   streamT -= dt; if (streamT < 0) { stream(); streamT = .5; }
+  lodT -= dt; if (lodT < 0) { lodT = .2; for (const c of chunks.values()) for (const o of c.g.children) if (o.userData.lodR !== undefined) isleLod(o, camera.position); }
   if (buildQ.length) { const k = buildQ.shift(); if (!chunks.has(k)) { const [a, b] = k.split(':').map(Number); chunks.set(k, buildChunk(a, b)); refreshLists(); } }
 
   if (SV) surveyTick(t, dt);

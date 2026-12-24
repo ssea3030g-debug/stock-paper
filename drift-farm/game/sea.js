@@ -105,7 +105,8 @@ export function createSea(R, scene, SKY) {
   // 흔들리는 반 해상도 비침에서 점으로도 안 보이는 먼 물체는 뺀다. 그림자도 이 단계에서 그려지므로 그림자 범위(60m) 안은 건드리지 않는다
   const bs = new THREE.Sphere();
   function cull(o, p, off) {
-    if (!o.visible) return; if (o.children.length) { for (const c of o.children) cull(c, p, off); return; } if (!o.isMesh || o.isSkinnedMesh) return;
+    if (!o.visible) return; if (o.children.length) { for (const c of o.children) cull(c, p, off); return; } if (o.userData.pickGlow) { o.visible = false; off.push(o); return; }   // 주울 것의 빛무리
+    if (!o.isMesh || o.isSkinnedMesh) return; if (o.userData.noRefl) { o.visible = false; off.push(o); return; }   // 풀 카드처럼 물결에 묻혀 안 보이는 것
     if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); bs.copy(o.boundingSphere); } else { const g = o.geometry; if (!g.attributes.position) return; if (!g.boundingSphere) g.computeBoundingSphere(); bs.copy(g.boundingSphere); }
     const d = bs.applyMatrix4(o.matrixWorld).center.distanceTo(p); if (d > 60 && bs.radius < d * .03) { o.visible = false; off.push(o); }
   }
